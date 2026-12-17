@@ -1,12 +1,17 @@
 name: Build FileSprint
 
-# Runs on every push to main, and by hand (Actions > Build FileSprint > Run workflow). The finished run has two downloads:
-#   FileSprint-portable   unzip anywhere and start FileSprint.exe (nothing is installed)
-#   FileSprint-win-x64    unzip and double-click Install-FileSprint.cmd (installs for the current user)
+# Runs on every push to main, and by hand (Actions > Build FileSprint > Run workflow).
+# The result is put on the "builds" branch of this repository:
+#   FileSprint-portable.zip   unzip anywhere and start FileSprint.exe (nothing is installed)
+#   FileSprint-win-x64.zip    unzip and double-click Install-FileSprint.cmd (installs for the current user)
+#   build-log.txt             what the compiler said (also when the build failed)
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   windows-x64:
@@ -16,20 +21,31 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Release build
-        run: cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+        shell: bash
+        run: cargo build --release --locked --color never -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher 2>&1 | tee build-log.txt
       - name: Pack
         shell: pwsh
         run: |
           ./scripts/make-portable-zip.ps1 -NoBuild
           ./scripts/make-office-zip.ps1 -NoBuild
+      - name: Put the result on the builds branch
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p out
+          cp dist/FileSprint-portable.zip dist/FileSprint-win-x64.zip out/ 2>/dev/null || true
+          cp build-log.txt out/ 2>/dev/null || true
+          echo "Built from $GITHUB_SHA (${{ job.status }})" > out/BUILD.txt
+          cd out
+          git init -q -b builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Build of $GITHUB_SHA (${{ job.status }})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds
       - uses: actions/upload-artifact@v4
         with:
           name: FileSprint-portable
           path: dist/FileSprint-portable/
           include-hidden-files: true
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FileSprint-win-x64
-          path: dist/FileSprint/
           if-no-files-found: error
