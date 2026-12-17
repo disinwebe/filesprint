@@ -1,0 +1,15 @@
+# Notice
+
+FileSprint 1.2.2 is built from open-source software written by Özer Güzel and published under the MIT licence. The
+copyright notice and the licence text are in `LICENSE`, unchanged, and must stay with every copy of FileSprint, source or
+program.
+
+Changed for FileSprint: the name everywhere (programs, settings folder, registry keys, environment variables, interface
+texts in all languages), the logo, no automatic updates, no links to other sites on the About page, no "star" and
+donation prompts, no sharing of speed test results, an add-on list built into the program, and a search box of its own to the
+right of the address bar (as in File Explorer) in place of the address bar turning into the search field, and two commands that copy
+the names of the selected items (or of everything in the folder) as text: "Copy names" (Ctrl+Shift+X) and "Copy names
+without extensions" (Ctrl+Alt+X).
+
+Third-party parts keep their own licences: the GPUI fork (Apache-2.0), the vendored Velopack library (`vendor/velopack`,
+MIT), Bricolage Grotesque and Doto fonts (SIL OFL 1.1), Lucide icons (ISC), and the crates listed in `Cargo.lock`.

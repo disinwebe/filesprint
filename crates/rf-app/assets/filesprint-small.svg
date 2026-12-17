@@ -1,0 +1,13 @@
+<!-- FileSprint logo, 16-24 px version: a navy folder with two ember chevrons (forward, fast). Source of tools/make_icon.py -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="backs" gradientUnits="userSpaceOnUse" x1="0" y1="130" x2="0" y2="900"><stop offset="0" stop-color="#4d5f8a"/><stop offset="1" stop-color="#1c2644"/></linearGradient>
+    <linearGradient id="fronts" gradientUnits="userSpaceOnUse" x1="0" y1="300" x2="0" y2="900"><stop offset="0" stop-color="#27345a"/><stop offset="1" stop-color="#0b1022"/></linearGradient>
+    <linearGradient id="marks" gradientUnits="userSpaceOnUse" x1="330" y1="420" x2="730" y2="760"><stop offset="0" stop-color="#ffd2a6"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient>
+    
+  </defs>
+  <path d="M92 214 Q92 142 164 142 H388 Q424 142 448 168 L498 222 H860 Q932 222 932 294 V810 Q932 882 860 882 H164 Q92 882 92 810 Z" fill="url(#backs)"/>
+  <path d="M92 372 Q92 300 164 300 H860 Q932 300 932 372 V810 Q932 882 860 882 H164 Q92 882 92 810 Z" fill="url(#fronts)"/>
+  
+  <g fill="none" stroke="url(#marks)" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"><path d="M330 420 L500 590 L330 760"/><path d="M560 420 L730 590 L560 760"/></g>
+</svg>

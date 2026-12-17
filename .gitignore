@@ -1,0 +1,15 @@
+/target
+*.pdb
+/.claude/
+.superpowers/
+/notes/
+/filesprintcom/
+/macos/.build/
+/macos/build/
+/macos/Sources/FileSprint/Generated/
+/macos/Sources/rf_macFFI/include/
+/crates/rf-mac/target/
+/.agent-screenshots/
+
+# packed folders made by scripts/make-*-zip.ps1
+/dist

@@ -1,0 +1,35 @@
+name: Build FileSprint
+
+# Runs on every push to main, and by hand (Actions > Build FileSprint > Run workflow). The finished run has two downloads:
+#   FileSprint-portable   unzip anywhere and start FileSprint.exe (nothing is installed)
+#   FileSprint-win-x64    unzip and double-click Install-FileSprint.cmd (installs for the current user)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Release build
+        run: cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+      - name: Pack
+        shell: pwsh
+        run: |
+          ./scripts/make-portable-zip.ps1 -NoBuild
+          ./scripts/make-office-zip.ps1 -NoBuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FileSprint-portable
+          path: dist/FileSprint-portable/
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FileSprint-win-x64
+          path: dist/FileSprint/
+          if-no-files-found: error

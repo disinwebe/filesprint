@@ -1,0 +1,13 @@
+<!-- FileSprint logo: a navy folder with two ember chevrons (forward, fast). Source of tools/make_icon.py -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="backb" gradientUnits="userSpaceOnUse" x1="0" y1="130" x2="0" y2="900"><stop offset="0" stop-color="#4d5f8a"/><stop offset="1" stop-color="#1c2644"/></linearGradient>
+    <linearGradient id="frontb" gradientUnits="userSpaceOnUse" x1="0" y1="300" x2="0" y2="900"><stop offset="0" stop-color="#27345a"/><stop offset="1" stop-color="#0b1022"/></linearGradient>
+    <linearGradient id="markb" gradientUnits="userSpaceOnUse" x1="330" y1="420" x2="730" y2="760"><stop offset="0" stop-color="#ffd2a6"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient>
+    <radialGradient id="glowb" gradientUnits="userSpaceOnUse" cx="512" cy="590" r="330"><stop offset="0" stop-color="#ff6a1a" stop-opacity="0.30"/><stop offset="1" stop-color="#ff6a1a" stop-opacity="0"/></radialGradient><linearGradient id="rimb" gradientUnits="userSpaceOnUse" x1="0" y1="300" x2="0" y2="470"><stop offset="0" stop-color="#fff" stop-opacity="0.14"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <path d="M92 214 Q92 142 164 142 H388 Q424 142 448 168 L498 222 H860 Q932 222 932 294 V810 Q932 882 860 882 H164 Q92 882 92 810 Z" fill="url(#backb)"/>
+  <path d="M92 372 Q92 300 164 300 H860 Q932 300 932 372 V810 Q932 882 860 882 H164 Q92 882 92 810 Z" fill="url(#frontb)"/>
+  <ellipse cx="512" cy="590" rx="330" ry="250" fill="url(#glowb)"/><path d="M92 372 Q92 300 164 300 H860 Q932 300 932 372 V470 H92 Z" fill="url(#rimb)"/><g stroke="#ff6a1a" stroke-width="30" stroke-linecap="round" opacity="0.55"><path d="M170 520 H262"/><path d="M150 590 H282"/><path d="M170 660 H262"/></g>
+  <g fill="none" stroke="url(#markb)" stroke-width="70" stroke-linecap="round" stroke-linejoin="round"><path d="M352 440 L502 590 L352 740"/><path d="M562 440 L712 590 L562 740"/></g>
+</svg>
