@@ -282,6 +282,11 @@ impl History {
         }
         self.forward.clear();
     }
+    /// Puts `to` in the current place's stead, with no step in the history: a search still being typed is one place to go
+    /// back from, not one per pause in the typing.
+    pub fn replace(&mut self, to: Location) {
+        self.current = to.cleaned();
+    }
     pub fn can_back(&self) -> bool {
         !self.back.is_empty()
     }
@@ -328,6 +333,18 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_being_typed_is_one_place_in_the_history() {
+        let folder = Location::Path(PathBuf::from(r"C:\a")).cleaned();
+        let search = |q: &str| Location::Search { root: PathBuf::from(r"C:\a"), query: q.into() }.cleaned();
+        let mut h = History::new(folder.clone());
+        h.navigate(search("re"));
+        h.replace(search("report"));
+        assert_eq!(h.current(), &search("report"));
+        assert_eq!(h.back(), Some(&folder), "one step back leaves the search");
+        assert!(!h.can_back());
+    }
 
     #[test]
     fn desktop_icons_open_here() {

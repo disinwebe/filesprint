@@ -203,6 +203,9 @@ pub struct Workspace {
     addr_suggest: Vec<PathBuf>,
     addr_sel: Option<usize>,
     _addr_task: Option<Task<()>>,
+    /// The search of the subfolders that follows a pause in the typing in the search box (`live_search_soon`); a new letter
+    /// drops the one before.
+    _live_search: Option<Task<()>>,
     search: Entity<InputState>,
     /// Files' "Filter by" strip under the command bar (name filter for this folder).
     filter_bar: bool,
@@ -1275,9 +1278,7 @@ impl Workspace {
             }
             if let InputEvent::Change = ev {
                 let q = input.read(cx).value().to_string();
-                if let Some(tab) = this.tabs.get(this.active).map(|t| t.view().clone()) {
-                    tab.update(cx, |v, cx| v.set_query(q, cx));
-                }
+                this.live_search_soon(q, cx);
             }
             // clicking elsewhere: the Omnibar shows the path again (the query stays as a chip)
             if let InputEvent::Blur = ev {
@@ -1419,6 +1420,7 @@ impl Workspace {
             addr_suggest: Vec::new(),
             addr_sel: None,
             _addr_task: None,
+            _live_search: None,
             search,
             filter_bar: false,
             filter_arrow_used: false,
@@ -3226,6 +3228,56 @@ impl Workspace {
             }
             _ => {}
         }
+    }
+
+    /// FileSprint: what is typed in the search box searches the folder and all its subfolders, as File Explorer's box does,
+    /// without Enter. At once the folder shown is filtered (as before); after a short pause in the typing the search of the
+    /// subfolders takes its place. A page that is no folder (Home, Settings, the Recycle Bin) keeps its own filter only.
+    fn live_search_soon(&mut self, q: String, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(self.active).map(|t| t.view().clone()) else {
+            return;
+        };
+        let (in_search, is_folder) = {
+            let loc = tab.read(cx).location();
+            (matches!(loc, Location::Search { .. }), loc.path().is_some())
+        };
+        if !in_search {
+            let now = q.clone();
+            tab.update(cx, |v, cx| v.set_query(now, cx));
+        }
+        if !in_search && (!is_folder || q.trim().chars().count() < 2) {
+            self._live_search = None;
+            return;
+        }
+        self._live_search = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+            let _ = this.update(cx, |ws, cx| ws.live_search_now(q, cx));
+        }));
+    }
+
+    fn live_search_now(&mut self, q: String, cx: &mut Context<Self>) {
+        // (Enter, Esc or a click elsewhere came first: the box is no longer being typed in)
+        if !self.search_mode {
+            return;
+        }
+        let Some(tab) = self.tabs.get(self.active).map(|t| t.view().clone()) else {
+            return;
+        };
+        let (root, in_search) = match tab.read(cx).location() {
+            Location::Search { root, .. } => (root.clone(), true),
+            l => (l.path().map(Path::to_path_buf).unwrap_or_default(), false),
+        };
+        let q = q.trim().to_string();
+        if q.is_empty() {
+            // the box was emptied: back to the folder itself (a search of every drive has none: Home)
+            if in_search {
+                tab.update(cx, |v, cx| v.navigate(if root.as_os_str().is_empty() { Location::Home } else { Location::Path(root) }, cx));
+            }
+            return;
+        }
+        // the globe button widens the search to every indexed drive (issue 736)
+        let root = if self.search_everywhere { PathBuf::new() } else { root };
+        tab.update(cx, |v, cx| v.live_search(root, q, cx));
     }
 
     /// Searches the active tab's folder and its subfolders for `q`, and remembers the search.

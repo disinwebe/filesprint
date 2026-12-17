@@ -1610,6 +1610,19 @@ impl FolderView {
         self.load(cx);
     }
 
+    /// FileSprint's search as you type: shows what `root` and all its subfolders hold that matches `query`. A search already
+    /// shown is replaced in place, so Back leaves the search in one step.
+    pub fn live_search(&mut self, root: PathBuf, query: String, cx: &mut Context<Self>) {
+        let to = Location::Search { root, query };
+        if matches!(self.location(), Location::Search { .. }) {
+            self.history.replace(to);
+            self.filter.query.clear();
+            self.load(cx);
+        } else {
+            self.navigate(to, cx);
+        }
+    }
+
     pub fn back(&mut self, cx: &mut Context<Self>) {
         // in Settings a sub-page goes back to its category's cards first (the tab's history has one place for all of Settings)
         if *self.location() == Location::Settings && crate::settings_view::go_up(cx) {

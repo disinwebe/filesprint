@@ -7,7 +7,8 @@ program.
 Changed for FileSprint: the name everywhere (programs, settings folder, registry keys, environment variables, interface
 texts in all languages), the logo, no automatic updates, no links to other sites on the About page, no "star" and
 donation prompts, no sharing of speed test results, an add-on list built into the program, and a search box of its own to the
-right of the address bar (as in File Explorer) in place of the address bar turning into the search field, and two commands that copy
+right of the address bar (as in File Explorer) in place of the address bar turning into the search field (what is typed there
+searches the folder and all its subfolders after a short pause, without Enter), and two commands that copy
 the names of the selected items (or of everything in the folder) as text: "Copy names" (Ctrl+Shift+X) and "Copy names
 without extensions" (Ctrl+Alt+X).
 
