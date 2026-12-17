@@ -1032,8 +1032,8 @@ pub struct FolderView {
     /// The step of the search under way (`Msg::Stage`), cleared when it is done.
     pub(crate) search_stage: Option<SearchStage>,
     pub(crate) visible: Vec<u32>,
-    /// FileSprint: the files shown that are the highest revision of their drawing in their folder (`rf_core::revision`); the
-    /// Details list writes "Latest" beside them.
+    /// FileSprint: in a search's results, the files that are the highest revision of their drawing in their folder
+    /// (`rf_core::revision`); the Details list writes "Latest" beside them.
     latest_rev: HashSet<u32>,
     /// The entries in sort order, for the sort and the entries generation it was made with.
     sorted_cache: Option<(SortSpec, u64, Arc<Vec<u32>>)>,
@@ -3636,10 +3636,16 @@ impl FolderView {
             }
             (self.rows, self.row_of_vi, self.visible) = (rows, row_of_vi, visible);
         }
-        self.latest_rev = rf_core::revision::latest(self.visible.iter().filter_map(|&ei| {
-            let e = self.entries.get(ei as usize)?;
-            (!e.is_dir()).then(|| (ei, self.parent_of(ei).map(|p| p.to_string_lossy().into_owned()), e.name.to_string()))
-        }));
+        // (in the results of a search only: there the revisions of a drawing stand among many others, and the label finds the one
+        // to open; in a folder's own list it would only repeat what the names say)
+        self.latest_rev = if matches!(self.location(), Location::Search { .. }) {
+            rf_core::revision::latest(self.visible.iter().filter_map(|&ei| {
+                let e = self.entries.get(ei as usize)?;
+                (!e.is_dir()).then(|| (ei, self.parent_of(ei).map(|p| p.to_string_lossy().into_owned()), e.name.to_string()))
+            }))
+        } else {
+            HashSet::new()
+        };
         // Never act on items the user can't see (filtered out / hidden).
         if !self.selected.is_empty() {
             let vis: HashSet<u32> = self.visible.iter().copied().collect();
@@ -6759,6 +6765,18 @@ impl FolderView {
             LocationWay::NewTab => cx.emit(FolderEvent::OpenInNewTabSelecting(loc, name)),
             // (a window of its own with the file selected: what a second launch with Explorer's `/select,` gives)
             LocationWay::NewWindow => crate::dock::actions::run_filesprint(crate::dock::actions::show_in_folder_args(target)),
+        }
+    }
+
+    /// FileSprint's "Open folder location" for several results of a search: each folder that holds one of them opens in a tab
+    /// of its own, with the first of its files selected there. The search stays as it is in this tab.
+    pub(crate) fn show_locations(&mut self, targets: &[PathBuf], cx: &mut Context<Self>) {
+        let mut seen: HashSet<PathBuf> = HashSet::new();
+        for target in targets {
+            let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else { continue };
+            if seen.insert(parent.to_path_buf()) {
+                cx.emit(FolderEvent::OpenInNewTabSelecting(Location::Path(parent.to_path_buf()), name.to_string_lossy().into_owned()));
+            }
         }
     }
 

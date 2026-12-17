@@ -451,7 +451,11 @@ impl FolderView {
         }
         if self.is_search() && items.len() == 1 {
             let p = items[0].clone();
-            v.push(Item::action(t!("Dosya konumunu aç"), icon(L::FolderOpen), act(me, move |v, _, cx| v.show_location(&p, cx))));
+            v.push(Item::action(t!("Klasör konumunu aç"), icon(L::FolderOpen), act(me, move |v, _, cx| v.show_location(&p, cx))));
+        } else if self.is_search() && items.len() > 1 {
+            // FileSprint: several results: the folder of each, in tabs
+            let all: Vec<PathBuf> = items.to_vec();
+            v.push(Item::action(t!("Klasör konumunu aç"), icon(L::FolderOpen), act(me, move |v, _, cx| v.show_locations(&all, cx))));
         }
         v.push(Item::Separator);
         if mp.copy_path {

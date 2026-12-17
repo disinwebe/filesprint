@@ -1238,8 +1238,8 @@ impl FolderView {
             ]
         } else {
             let mut v = Vec::new();
-            if self.is_search() && items.len() == 1 {
-                v.push(item(MENU_OPEN_LOCATION, t!("Dosya konumunu aç")));
+            if self.is_search() && !items.is_empty() {
+                v.push(item(MENU_OPEN_LOCATION, t!("Klasör konumunu aç")));
             }
             if single_dir {
                 v.push(item(MENU_NEW_TAB, t!("Yeni sekmede aç")));
@@ -1411,6 +1411,7 @@ impl FolderView {
                     cx.emit(crate::folder_view::FolderEvent::ToOtherPane(kind, tag_items.clone()))
                 }
                 MenuOutcome::Custom(MENU_BULK_RENAME) => cx.emit(crate::folder_view::FolderEvent::BulkRename(tag_items.clone())),
+                MenuOutcome::Custom(MENU_OPEN_LOCATION) if tag_items.len() > 1 => v.show_locations(&tag_items, cx),
                 MenuOutcome::Custom(MENU_OPEN_LOCATION) => {
                     if let Some(p) = tag_items.first() {
                         if let (Some(parent), Some(name)) = (p.parent(), p.file_name()) {

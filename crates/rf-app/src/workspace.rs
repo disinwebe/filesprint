@@ -126,11 +126,14 @@ struct Tab {
     /// A name the user gave the tab. It shows instead of the folder's name and stays when the tab goes to another folder (the way
     /// browsers and Arke keep a tab's name: it is the tab's name, not the folder's).
     name: Option<String>,
+    /// FileSprint: a colour the user gave the tab (0xRRGGBB), to tell tabs apart at a glance: its icon takes the colour and the
+    /// tab a tint of it. Kept for as long as the window is open.
+    color: Option<u32>,
 }
 
 impl Tab {
     fn new(left: Entity<FolderView>) -> Self {
-        Self { left, right: None, right_active: false, pinned: false, name: None }
+        Self { left, right: None, right_active: false, pinned: false, name: None, color: None }
     }
 
     /// The pane that has focus (toolbar, sidebar and status bar act on it).
@@ -2430,6 +2433,20 @@ impl Workspace {
                 Item::action(t!("Sabitle"), MenuIcon::Lucide(L::Pin), act(|ws, ix, _, cx| ws.set_tab_pinned(ix, true, cx)))
             },
             Item::action(t!("Yeniden adlandır"), MenuIcon::Lucide(L::Pencil), act(|ws, ix, w, cx| ws.rename_tab(ix, w, cx))),
+            Item::sub(
+                t!("Sekme rengi"),
+                MenuIcon::Lucide(L::Palette),
+                vec![
+                    Item::action(t!("Renk yok"), MenuIcon::None, act(|ws, ix, _, cx| ws.set_tab_color(ix, None, cx))),
+                    Item::action(t!("Kırmızı"), MenuIcon::Dot(crate::tags::color(0xE5484D)), act(|ws, ix, _, cx| ws.set_tab_color(ix, Some(0xE5484D), cx))),
+                    Item::action(t!("Turuncu"), MenuIcon::Dot(crate::tags::color(0xF76B15)), act(|ws, ix, _, cx| ws.set_tab_color(ix, Some(0xF76B15), cx))),
+                    Item::action(t!("Sarı"), MenuIcon::Dot(crate::tags::color(0xE2A700)), act(|ws, ix, _, cx| ws.set_tab_color(ix, Some(0xE2A700), cx))),
+                    Item::action(t!("Yeşil"), MenuIcon::Dot(crate::tags::color(0x30A46C)), act(|ws, ix, _, cx| ws.set_tab_color(ix, Some(0x30A46C), cx))),
+                    Item::action(t!("Mavi"), MenuIcon::Dot(crate::tags::color(0x0090FF)), act(|ws, ix, _, cx| ws.set_tab_color(ix, Some(0x0090FF), cx))),
+                    Item::action(t!("Mor"), MenuIcon::Dot(crate::tags::color(0x8E4EC6)), act(|ws, ix, _, cx| ws.set_tab_color(ix, Some(0x8E4EC6), cx))),
+                    Item::action(t!("Gri"), MenuIcon::Dot(crate::tags::color(0x8B8D98)), act(|ws, ix, _, cx| ws.set_tab_color(ix, Some(0x8B8D98), cx))),
+                ],
+            ),
             Item::Separator,
             Item::action(t!("Diğer sekmeleri kapat"), MenuIcon::None, act(|ws, ix, w, cx| {
                 ws.active = ix;
@@ -3280,6 +3297,13 @@ impl Workspace {
         tab.update(cx, |v, cx| v.live_search(root, q, cx));
     }
 
+    fn set_tab_color(&mut self, ix: usize, color: Option<u32>, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.get_mut(ix) {
+            tab.color = color;
+            cx.notify();
+        }
+    }
+
     /// Searches the active tab's folder and its subfolders for `q`, and remembers the search.
     fn run_search(&mut self, q: String, window: &mut Window, cx: &mut Context<Self>) {
         // (a page that is no folder, Home: every indexed drive, the empty root; it searched nothing at all before, issue 377)
@@ -3514,6 +3538,7 @@ impl Workspace {
                 (view.title(cx), view.tab_icon(), view.location().clone())
             };
             let pinned = tab.pinned;
+            let tab_color = tab.color.map(crate::tags::color);
             // the user's own name replaces the folder's name (and the path and the other pane's folder) in the tab
             let custom = tab.name.clone();
             let named_pin = pinned && custom.is_some();
@@ -3614,12 +3639,14 @@ impl Workspace {
                         ))
                     })
                     .when(!active, |d| d.text_color(p.text_secondary).hover(|s| s.bg(p.hover)))
+                    // FileSprint: the tab's own colour, as a tint (stronger on the tab in front)
+                    .when_some(tab_color, |d, c| d.bg(c.opacity(if active { 0.30 } else { 0.16 })))
                     .child(match shell_tab_icon {
                         Some(image) => {
                             img(image).size(px(14.)).flex_shrink_0().into_any_element()
                         }
                         None if windows_home_tab => crate::icons::windows_home_icon(px(14.)),
-                        None => Icon::new(icon).size(px(14.)).flex_shrink_0().text_color(if active { p.accent } else { p.text_secondary }).into_any_element(),
+                        None => Icon::new(icon).size(px(14.)).flex_shrink_0().text_color(tab_color.unwrap_or(if active { p.accent } else { p.text_secondary })).into_any_element(),
                     })
                     .child(
                         div()

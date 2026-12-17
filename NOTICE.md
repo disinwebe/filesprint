@@ -10,8 +10,11 @@ donation prompts, no sharing of speed test results, an add-on list built into th
 right of the address bar (as in File Explorer) in place of the address bar turning into the search field (what is typed there
 searches the folder and all its subfolders after a short pause, without Enter), and two commands that copy
 the names of the selected items (or of everything in the folder) as text: "Copy names" (Ctrl+Shift+X) and "Copy names
-without extensions" (Ctrl+Alt+X). The Details list writes "Latest" beside the highest revision of each drawing in a folder
+without extensions" (Ctrl+Alt+X). In the results of a search, the Details list writes "Latest" beside the highest revision of each drawing in a folder
 (names like `SA-2200009.002.pdf`, where the digits before the extension are the revision).
+
+Also: "Open folder location" on several search results opens each folder in a tab of its own, and a tab can be given a
+colour from its right-click menu ("Tab colour").
 
 Third-party parts keep their own licences: the GPUI fork (Apache-2.0), the vendored Velopack library (`vendor/velopack`,
 MIT), Bricolage Grotesque and Doto fonts (SIL OFL 1.1), Lucide icons (ISC), and the crates listed in `Cargo.lock`.

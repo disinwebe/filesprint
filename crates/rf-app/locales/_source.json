@@ -19221,5 +19221,23 @@
   "key": "En son sürüm",
   "tr": "En son sürüm",
   "en": "Latest"
+ },
+ {
+  "id": "c11afbb8",
+  "key": "Klasör konumunu aç",
+  "tr": "Klasör konumunu aç",
+  "en": "Open folder location"
+ },
+ {
+  "id": "239533fd",
+  "key": "Sekme rengi",
+  "tr": "Sekme rengi",
+  "en": "Tab colour"
+ },
+ {
+  "id": "29d90482",
+  "key": "Renk yok",
+  "tr": "Renk yok",
+  "en": "No colour"
  }
 ]
