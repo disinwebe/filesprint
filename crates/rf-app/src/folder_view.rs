@@ -1032,6 +1032,9 @@ pub struct FolderView {
     /// The step of the search under way (`Msg::Stage`), cleared when it is done.
     pub(crate) search_stage: Option<SearchStage>,
     pub(crate) visible: Vec<u32>,
+    /// FileSprint: the files shown that are the highest revision of their drawing in their folder (`rf_core::revision`); the
+    /// Details list writes "Latest" beside them.
+    latest_rev: HashSet<u32>,
     /// The entries in sort order, for the sort and the entries generation it was made with.
     sorted_cache: Option<(SortSpec, u64, Arc<Vec<u32>>)>,
     /// Changes whenever `entries` do (cache key of `sorted_cache`).
@@ -1394,6 +1397,7 @@ impl FolderView {
             shell_trail: Vec::new(),
             search_stage: None,
             visible: Vec::new(),
+            latest_rev: HashSet::new(),
             sort: SortSpec {
                 key: prefs.default_sort,
                 dir: if prefs.default_sort_desc { SortDir::Desc } else { SortDir::Asc },
@@ -3632,6 +3636,10 @@ impl FolderView {
             }
             (self.rows, self.row_of_vi, self.visible) = (rows, row_of_vi, visible);
         }
+        self.latest_rev = rf_core::revision::latest(self.visible.iter().filter_map(|&ei| {
+            let e = self.entries.get(ei as usize)?;
+            (!e.is_dir()).then(|| (ei, self.parent_of(ei).map(|p| p.to_string_lossy().into_owned()), e.name.to_string()))
+        }));
         // Never act on items the user can't see (filtered out / hidden).
         if !self.selected.is_empty() {
             let vis: HashSet<u32> = self.visible.iter().copied().collect();
@@ -7962,6 +7970,7 @@ impl FolderView {
             // (hidden, a cloud file not on this PC, or cut: issue 201)
             let dim = e.is_hidden() || e.is_cloud_placeholder() || (crate::cut_marks::any() && self.path_of(ei).is_some_and(|p| crate::cut_marks::is_cut(&p)));
             let name: SharedString = crate::rtl::display_text(&self.row_label(e, ext, renamed.as_ref())).into();
+            let latest_rev = self.latest_rev.contains(&ei);
             let shell_icon = self
                 .parent_of(ei)
                 .map(|d| d.to_path_buf())
@@ -8154,6 +8163,16 @@ impl FolderView {
                                     |icon, t| icon.opacity(0.35 + 0.65 * (1. - (2. * t - 1.).abs())),
                                 ),
                             )
+                            .into_any_element()
+                    } else if latest_rev {
+                        // FileSprint: the highest revision of its drawing in this folder
+                        h_flex()
+                            .min_w_0()
+                            .flex_shrink(1.)
+                            .gap_1p5()
+                            .items_center()
+                            .child(plain)
+                            .child(div().flex_shrink_0().px_1().rounded(theme::RADIUS_SM).bg(p.selection).text_xs().text_color(p.accent).child(t!("En son sürüm")))
                             .into_any_element()
                     } else {
                         plain.into_any_element()

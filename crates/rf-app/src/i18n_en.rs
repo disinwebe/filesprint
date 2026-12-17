@@ -101,6 +101,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Sağ tık menüsü", "Context menu"),
     ("Etiket:", "Tag:"),
     ("Ad", "Name"),
+    ("En son sürüm", "Latest"),
     ("Adları kopyala", "Copy names"),
     ("Uzantısız kopyala", "Copy without extensions"),
     ("Adları uzantısız kopyala", "Copy names without extensions"),

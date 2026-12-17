@@ -18,6 +18,7 @@ pub mod previewpane;
 pub mod recycle_bin;
 pub mod propcols;
 pub mod rename;
+pub mod revision;
 pub mod shelf;
 pub mod sort;
 pub mod sortkeys;

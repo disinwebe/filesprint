@@ -19215,5 +19215,11 @@
   "key": "Adları uzantısız kopyala",
   "tr": "Adları uzantısız kopyala",
   "en": "Copy names without extensions"
+ },
+ {
+  "id": "9f820a64",
+  "key": "En son sürüm",
+  "tr": "En son sürüm",
+  "en": "Latest"
  }
 ]
