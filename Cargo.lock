@@ -7580,6 +7580,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rf-single"
+version = "1.2.2"
+dependencies = [
+ "embed-resource",
+ "zip 9.9.0",
+]
+
+[[package]]
 name = "rf-win"
 version = "1.2.2"
 dependencies = [

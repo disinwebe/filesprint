@@ -1,0 +1,18 @@
+[package]
+name = "rf-single"
+description = "FileSprint as one EXE file: holds the portable folder, unpacks it once and starts it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "filesprint-single"
+path = "src/main.rs"
+
+# (build time only: the icon and the version resource)
+[build-dependencies]
+embed-resource = "3"
+
+[dependencies]
+zip.workspace = true

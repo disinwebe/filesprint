@@ -2,9 +2,12 @@ name: Build FileSprint
 
 # Runs on every push to main, and by hand (Actions > Build FileSprint > Run workflow).
 # The result is put on the "builds" branch of this repository:
+#   FileSprint.exe            the one-file edition: one EXE that holds everything (unpacks itself at the first start)
 #   FileSprint-portable.zip   unzip anywhere and start FileSprint.exe (nothing is installed)
 #   FileSprint-win-x64.zip    unzip and double-click Install-FileSprint.cmd (installs for the current user)
-#   build-log.txt             what the compiler said (also when the build failed)
+#   FileSprint-mac.zip        the macOS app (Apple silicon and Intel), unzip and open FileSprint.app
+#   build-log.txt             what the compiler said on Windows (also when the build failed)
+#   build-log-mac.txt         the same for macOS
 on:
   push:
     branches: [main]
@@ -28,24 +31,77 @@ jobs:
         run: |
           ./scripts/make-portable-zip.ps1 -NoBuild
           ./scripts/make-office-zip.ps1 -NoBuild
-      - name: Put the result on the builds branch
+      - name: One-file EXE
+        shell: bash
+        run: |
+          export FILESPRINT_PAYLOAD="$(cygpath -w "$PWD/dist/FileSprint-portable.zip")"
+          cargo build --release --locked --color never -p rf-single 2>&1 | tee -a build-log.txt
+          cp target/release/filesprint-single.exe dist/FileSprint.exe
+      - name: Collect
         if: always()
         shell: bash
         run: |
           mkdir -p out
-          cp dist/FileSprint-portable.zip dist/FileSprint-win-x64.zip out/ 2>/dev/null || true
+          cp dist/FileSprint-portable.zip dist/FileSprint-win-x64.zip dist/FileSprint.exe out/ 2>/dev/null || true
           cp build-log.txt out/ 2>/dev/null || true
-          echo "Built from $GITHUB_SHA (${{ job.status }})" > out/BUILD.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-windows
+          path: out/
+          if-no-files-found: warn
+
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates/rf-mac -> ../../target/mac"
+      - name: Build the app
+        shell: bash
+        run: |
+          set -o pipefail
+          RF_UNIVERSAL=1 bash macos/build.sh release 2>&1 | tee build-log-mac.txt
+      - name: Collect
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p out
+          cp build-log-mac.txt out/ 2>/dev/null || true
+          if [ -d macos/build/filesprint.app ]; then
+            mv macos/build/filesprint.app macos/build/FileSprint.app
+            ditto -c -k --keepParent macos/build/FileSprint.app out/FileSprint-mac.zip
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-mac
+          path: out/
+          if-no-files-found: warn
+
+  publish:
+    needs: [windows-x64, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - name: Put the result on the builds branch
+        shell: bash
+        run: |
+          mkdir -p out
+          cp parts/out-windows/* out/ 2>/dev/null || true
+          cp parts/out-mac/* out/ 2>/dev/null || true
+          echo "Built from $GITHUB_SHA (windows: ${{ needs.windows-x64.result }}, mac: ${{ needs.macos.result }})" > out/BUILD.txt
           cd out
           git init -q -b builds
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "Build of $GITHUB_SHA (${{ job.status }})"
+          git commit -q -m "Build of $GITHUB_SHA (windows: ${{ needs.windows-x64.result }}, mac: ${{ needs.macos.result }})"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FileSprint-portable
-          path: dist/FileSprint-portable/
-          include-hidden-files: true
-          if-no-files-found: error
