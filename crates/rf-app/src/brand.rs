@@ -1,5 +1,5 @@
 //! FileSprint' own look outside the interface: the wordmark (the logo beside the name, as outlines, from
-//! `assets/filesprint-wordmark.svg`, made by `tools/make_wordmark.py`) and the brand fonts (Bricolage Grotesque for words,
+//! `assets/filesprint-wordmark.svg`, traced from the logo artwork) and the brand fonts (Bricolage Grotesque for words,
 //! Doto for the big numbers; `assets/fonts`, SIL OFL 1.1). The speed test card is drawn with them, and the About page shows the
 //! wordmark at its top. The fonts are read only by the card's SVG renderer, never loaded into the interface.
 
@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use gpui_kit::RenderImage;
 
-/// The wordmark's SVG: ink `#f2f0ec` for "rusty", ember for "files" and the logo's own colours.
+/// The wordmark's SVG: the folder mark in its own colours and the name in the ink `#f2f0ec`.
 pub const WORDMARK: &str = include_str!("../assets/filesprint-wordmark.svg");
 
 /// The ink the wordmark is made with (for a dark background).
@@ -23,7 +23,7 @@ pub static FONTS: &[&[u8]] = &[
 
 /// The wordmark's width over its height.
 pub fn wordmark_aspect() -> f32 {
-    view_box(WORDMARK).map(|(w, h)| w / h).unwrap_or(3.57)
+    view_box(WORDMARK).map(|(w, h)| w / h).unwrap_or(5.05)
 }
 
 fn view_box(svg: &str) -> Option<(f32, f32)> {
@@ -72,7 +72,7 @@ mod tests {
     fn the_wordmark_is_whole_and_draws() {
         assert!(super::WORDMARK.contains(super::WORDMARK_INK), "the ink the app swaps is in the file");
         let a = super::wordmark_aspect();
-        assert!((3.0..4.5).contains(&a), "{a}");
+        assert!((4.5..5.5).contains(&a), "{a}");
         let nested = super::wordmark_nested(10.0, 20.0, 50.0, "#000000");
         assert!(nested.starts_with("<svg x=\"10\" y=\"20\"") && !nested.contains(super::WORDMARK_INK));
         let img = super::wordmark_image(40, "#000000").expect("drawn");

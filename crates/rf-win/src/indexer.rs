@@ -443,24 +443,11 @@ pub fn search(pattern: &str, under: &Path, include_hidden: bool, max: usize) -> 
     }
     let ix = slot.index.try_read_for(SEARCH_WAIT)?;
     let ix = ix.as_ref()?;
-    // FileSprint: several things searched for at once ("*.pdf; *.dwg"): each is looked up, a path found twice is given once
+    // FileSprint: several things searched for at once ("*.pdf; *.dwg", a pasted list of drawing numbers): the names are read
+    // once for all of them (the matcher knows the parts), however long the list
     let parts = rf_core::namefilter::alternatives(pattern);
-    if parts.len() <= 1 {
-        return ix.search(pattern, Some(under), include_hidden, max);
-    }
-    let mut seen = std::collections::HashSet::new();
-    let mut out: Vec<PathBuf> = Vec::new();
-    for part in &parts {
-        for path in ix.search(part, Some(under), include_hidden, max)? {
-            if out.len() >= max {
-                break;
-            }
-            if seen.insert(path.clone()) {
-                out.push(path);
-            }
-        }
-    }
-    Some(out)
+    let pattern = if parts.len() == 1 { parts[0].as_str() } else { pattern };
+    ix.search(pattern, Some(under), include_hidden, max)
 }
 
 /// [`search`] with the best matches first ([`Index::search_ranked`]): `rank` scores a name.

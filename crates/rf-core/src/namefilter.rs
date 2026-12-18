@@ -34,15 +34,108 @@ fn ext_list(word: &str) -> Option<(bool, &str)> {
     (head.eq_ignore_ascii_case("ext:") && !rest.trim_matches(['.', ',', ';', '=']).is_empty()).then_some((out, rest))
 }
 
-/// FileSprint: several things searched for at once. `*.pdf; *.dwg`, `SA-22*|PA-22*`, `valve; pump`: the parts a text is made
-/// of when `;` or `|` stand between them, trimmed, the empty ones left out. A text without them is its one part, and so is a
-/// text with an `ext:` word (its list is written with `;` too). A name is found when one of the parts finds it.
+/// FileSprint: several things searched for at once. `*.pdf; *.dwg`, `SA-22*|PA-22*`, `valve; pump`, `valve OR pump`: the
+/// parts a text is made of when `;`, `|` or the word `OR` (in capitals) stand between them, trimmed, the empty ones left out.
+/// A text without them is its one part, and so is a text with an `ext:` word (its list is written with `;` too). A name is
+/// found when one of the parts finds it. (A part may still hold `AND` and `NOT`: see [`clauses`].)
 pub fn alternatives(text: &str) -> Vec<String> {
-    if !text.contains([';', '|']) || has_ext_word(text) {
+    if has_ext_word(text) || !(text.contains([';', '|']) || has_word(text, "OR")) {
         return vec![text.trim().to_string()];
     }
-    let parts: Vec<String> = text.split([';', '|']).map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect();
+    let mut parts: Vec<String> = Vec::new();
+    for piece in text.split([';', '|']) {
+        let mut words: Vec<&str> = Vec::new();
+        for w in piece.split_whitespace() {
+            if w == "OR" {
+                if !words.is_empty() {
+                    parts.push(words.join(" "));
+                    words.clear();
+                }
+            } else {
+                words.push(w);
+            }
+        }
+        if !words.is_empty() {
+            parts.push(words.join(" "));
+        }
+    }
     if parts.is_empty() { vec![String::new()] } else { parts }
+}
+
+/// Is `word` (`AND`, `OR`, `NOT`, in capitals) one of the words of `text`?
+fn has_word(text: &str, word: &str) -> bool {
+    text.split_whitespace().any(|w| w == word)
+}
+
+/// FileSprint: does `text` ask for more than one thing (`a; b`, `a OR b`, `a AND b`, `a NOT b`)? Such a text is ours to
+/// search: Windows' own search reads it differently.
+pub fn is_compound(text: &str) -> bool {
+    !has_ext_word(text) && (text.contains([';', '|']) || ["AND", "OR", "NOT"].iter().any(|w| has_word(text, w)))
+}
+
+/// FileSprint: what one part of a search (see [`alternatives`]) asks of a name: every text of the first list is in it, none
+/// of the second. `valve AND pump` asks for both, `valve NOT old` for the first without the second, `NOT *.bak` for any name
+/// but those. The words are read in capitals only, so a name with "and" in it is searched as before; a part without them is
+/// its one text, and so is a part with an `ext:` word.
+pub fn clauses(part: &str) -> (Vec<String>, Vec<String>) {
+    if has_ext_word(part) || !(has_word(part, "AND") || has_word(part, "NOT")) {
+        return (vec![part.trim().to_string()], Vec::new());
+    }
+    let (mut all, mut none): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    let mut words: Vec<&str> = Vec::new();
+    let mut negated = false;
+    let mut flush = |words: &mut Vec<&str>, negated: bool| {
+        if !words.is_empty() {
+            if negated { &mut none } else { &mut all }.push(words.join(" "));
+            words.clear();
+        }
+    };
+    for w in part.split_whitespace() {
+        match w {
+            "AND" => {
+                flush(&mut words, negated);
+                negated = false;
+            }
+            "NOT" => {
+                flush(&mut words, negated);
+                negated = true;
+            }
+            _ => words.push(w),
+        }
+    }
+    flush(&mut words, negated);
+    (all, none)
+}
+
+/// FileSprint: does `name` answer the whole search `text` ([`alternatives`], each read through [`clauses`])? `one` says
+/// whether a single text (a part of a name, or a `*`/`?` pattern) finds a name. An empty text finds every name.
+pub fn found(text: &str, name: &str, one: &dyn Fn(&str, &str) -> bool) -> bool {
+    alternatives(text).iter().any(|part| {
+        let (all, none) = clauses(part);
+        all.iter().all(|t| t.is_empty() || one(t, name)) && !none.iter().any(|t| !t.is_empty() && one(t, name))
+    })
+}
+
+/// FileSprint: a list of search terms, one on each line (typed, pasted from a spreadsheet column, or read from a text file),
+/// as the one search text that finds a name matching any of them. Empty lines are left out and a term is kept once. A tab
+/// ends a term (a pasted row of several columns gives its first), and quotation marks around a term are taken off.
+pub fn from_lines(lines: &str) -> String {
+    let mut terms: Vec<&str> = Vec::new();
+    for line in lines.lines() {
+        let t = line.split('\t').next().unwrap_or("").trim().trim_matches('"').trim();
+        if !t.is_empty() && !terms.iter().any(|k| k.eq_ignore_ascii_case(t)) {
+            terms.push(t);
+        }
+    }
+    terms.join("; ")
+}
+
+/// The other way ([`from_lines`]): a search text as its terms, one on each line.
+pub fn to_lines(text: &str) -> String {
+    if has_ext_word(text) {
+        return text.trim().to_string();
+    }
+    text.split([';', '|']).map(str::trim).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
 pub fn parse(text: &str) -> NameFilter {
@@ -105,6 +198,33 @@ mod tests {
         assert_eq!(alternatives("a;;b;"), ["a", "b"]);
         assert_eq!(alternatives(";"), [""]);
         assert_eq!(alternatives("plan ext:jpg;png"), ["plan ext:jpg;png"], "an ext: list keeps its semicolons");
+    }
+
+    #[test]
+    fn the_words_and_or_not_in_capitals_join_texts() {
+        assert_eq!(alternatives("valve OR pump"), ["valve", "pump"]);
+        assert_eq!(alternatives("gate valve OR pump; *.dwg"), ["gate valve", "pump", "*.dwg"]);
+        assert_eq!(alternatives("Black or white"), ["Black or white"], "small letters: a name");
+        assert_eq!(clauses("valve AND pump"), (vec!["valve".to_string(), "pump".to_string()], vec![]));
+        assert_eq!(clauses("valve NOT old AND *.pdf"), (vec!["valve".to_string(), "*.pdf".to_string()], vec!["old".to_string()]));
+        assert_eq!(clauses("NOT *.bak"), (vec![], vec!["*.bak".to_string()]));
+        assert_eq!(clauses("rock and roll"), (vec!["rock and roll".to_string()], vec![]));
+        assert!(is_compound("a AND b") && is_compound("a;b") && is_compound("NOT x") && !is_compound("sand") && !is_compound("x ext:a;b"));
+        let one = |t: &str, n: &str| n.to_lowercase().contains(&t.to_lowercase());
+        assert!(found("valve AND pump", "Pump valve list.xlsx", &one));
+        assert!(!found("valve AND pump", "valve list.xlsx", &one));
+        assert!(found("valve NOT old", "valve list.xlsx", &one) && !found("valve NOT old", "valve list OLD.xlsx", &one));
+        assert!(found("valve AND pump OR motor", "motor.pdf", &one) && !found("valve AND pump OR motor", "valve.pdf", &one));
+        assert!(found("NOT old", "new.txt", &one) && !found("NOT old", "old.txt", &one));
+        assert!(found("", "anything", &one) && found("plain", "a plain name", &one));
+    }
+
+    #[test]
+    fn a_list_of_lines_is_one_search_text_and_back() {
+        assert_eq!(from_lines("SA-2200009\r\n\n  PA-22*  \n\"SA-2200010\"\tRev B\nsa-2200009\n"), "SA-2200009; PA-22*; SA-2200010");
+        assert_eq!(from_lines("  \n\n"), "");
+        assert_eq!(to_lines("SA-2200009; PA-22*|x"), "SA-2200009\nPA-22*\nx");
+        assert_eq!(alternatives(&from_lines("a\nb AND c\n")), ["a", "b AND c"]);
     }
 
     #[test]

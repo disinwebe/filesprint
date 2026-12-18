@@ -19275,5 +19275,47 @@
   "key": "Kayıtlı aramayı sil",
   "tr": "Kayıtlı aramayı sil",
   "en": "Remove a saved search"
+ },
+ {
+  "id": "165b6f44",
+  "key": "Arama terimleri",
+  "tr": "Arama terimleri",
+  "en": "Search terms"
+ },
+ {
+  "id": "8cb9e75b",
+  "key": "Arama terimleri listesi",
+  "tr": "Arama terimleri listesi",
+  "en": "Search terms list: several files at once"
+ },
+ {
+  "id": "ff17d769",
+  "key": "Her satıra bir arama terimi",
+  "tr": "Her satıra bir arama terimi",
+  "en": "One search term on each line"
+ },
+ {
+  "id": "a432e25d",
+  "key": "Her satıra bir arama terimi yazın. * ve ? kullanılabilir; AND, OR, NOT büyük harfle yazılır.",
+  "tr": "Her satıra bir arama terimi yazın. * ve ? kullanılabilir; AND, OR, NOT büyük harfle yazılır.",
+  "en": "Enter each search term on a separate line. * and ? may be used; write AND, OR, NOT in capitals."
+ },
+ {
+  "id": "cb37fe9f",
+  "key": "Listeyi aç",
+  "tr": "Listeyi aç",
+  "en": "Open list"
+ },
+ {
+  "id": "91c2799e",
+  "key": "Listeyi kaydet",
+  "tr": "Listeyi kaydet",
+  "en": "Save list"
+ },
+ {
+  "id": "e4713212",
+  "key": "terim",
+  "tr": "terim",
+  "en": "terms"
  }
 ]

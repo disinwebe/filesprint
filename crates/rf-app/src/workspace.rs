@@ -5,7 +5,7 @@ use crate::t;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::assets::IconName as L;
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::{Icon, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -172,6 +172,9 @@ pub struct Workspace {
     /// The search runs over every indexed drive (issue 736) instead of the tab's folder: the
     /// scope the Omnibar's globe button picks, taken up again from an active search's root.
     search_everywhere: bool,
+    /// FileSprint: the search terms panel under the search box: a list of things to search for at once, one on each line.
+    terms: Entity<TextareaState>,
+    terms_open: bool,
     /// (dark, system appearance) last pushed to the window frame (see render).
     frame_dark: Option<(bool, WindowAppearance)>,
     /// Background material last applied to the window.
@@ -1193,6 +1196,7 @@ impl Workspace {
         let address = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Yol girin")));
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Ada ya da *.pdf gibi bir kalıba göre arayın; Enter alt klasörlere de bakar")));
         let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Dosya adı")));
+        let terms = cx.new(|cx| TextareaState::new(window, cx).placeholder(t!("Her satıra bir arama terimi")));
 
         let mut subs = Vec::new();
         // Intercept before GPUI dispatches BackspaceBack or the input's delete action.
@@ -1271,6 +1275,12 @@ impl Workspace {
             }
             InputEvent::Blur => this.filter_arrow_used = false,
             _ => {}
+        }));
+        subs.push(cx.subscribe_in(&terms, window, |this, _, ev: &InputEvent, window, cx| {
+            // (Enter is a new line of the list; Ctrl+Enter searches)
+            if let InputEvent::PressEnter { secondary: true, .. } = ev {
+                this.run_terms(window, cx);
+            }
         }));
         subs.push(cx.subscribe_in(&search, window, |this, input, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -1406,6 +1416,8 @@ impl Workspace {
             address_edit_loc: None,
             search_mode: false,
             search_everywhere: false,
+            terms,
+            terms_open: false,
             frame_dark: None,
             applied_backdrop: None,
             backdrop_pref_seen: None,
@@ -3356,6 +3368,192 @@ impl Workspace {
         });
     }
 
+    /// FileSprint: opens (or closes) the search terms panel. Opened on a search, the panel starts with that search's terms.
+    fn toggle_terms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.terms_open = !self.terms_open;
+        if self.terms_open {
+            self.search_mode = false;
+            let now = match self.active_tab().read(cx).location() {
+                Location::Search { query, .. } => query.clone(),
+                _ => String::new(),
+            };
+            if self.terms.read(cx).value().trim().is_empty() && !now.trim().is_empty() {
+                let lines = rf_core::namefilter::to_lines(&now);
+                self.terms.update(cx, |s, cx| s.set_value(lines, window, cx));
+            }
+            self.terms.update(cx, |s, cx| s.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    /// Searches the folder and its subfolders for every term of the panel at once: a file is found by any of them.
+    fn run_terms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let q = rf_core::namefilter::from_lines(&self.terms.read(cx).value());
+        if q.is_empty() {
+            return;
+        }
+        self.terms_open = false;
+        self.search_mode = false;
+        self.run_search(q, window, cx);
+        cx.notify();
+    }
+
+    /// The panel's list read from a text file (one term on each line; a column copied out of a spreadsheet and saved will do).
+    fn load_terms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let text = cx
+                .background_spawn(async move {
+                    // (a list of names, not a document: a file of many megabytes is not one)
+                    let bytes = std::fs::read(&path).ok().filter(|b| b.len() <= 4 * 1024 * 1024)?;
+                    Some(rf_core::textload::detect_and_decode(&bytes).0)
+                })
+                .await;
+            if let Some(text) = text {
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.terms.update(cx, |s, cx| s.set_value(text, window, cx));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// The panel's list written to a text file, to be opened again another day.
+    fn save_terms(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let text = self.terms.read(cx).value().to_string();
+        if text.trim().is_empty() {
+            return;
+        }
+        let dir = self.active_tab().read(cx).location().path().map(Path::to_path_buf).unwrap_or_default();
+        let rx = cx.prompt_for_new_path(&dir, Some("search-terms.txt"));
+        cx.spawn(async move |_, cx| {
+            if let Ok(Ok(Some(target))) = rx.await {
+                if let Err(e) = cx.background_spawn(async move { std::fs::write(target, text) }).await {
+                    log::warn!("search terms: could not save the list: {e}");
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// What the clipboard holds added to the panel's list (file names copied elsewhere, a column of a spreadsheet).
+    fn paste_terms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(clip) = cx.read_from_clipboard().and_then(|c| c.text()) else {
+            return;
+        };
+        let now = self.terms.read(cx).value().to_string();
+        let all = if now.trim().is_empty() { clip } else { format!("{}\n{clip}", now.trim_end()) };
+        self.terms.update(cx, |s, cx| s.set_value(all, window, cx));
+        cx.notify();
+    }
+
+    fn clear_terms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.terms.update(cx, |s, cx| {
+            s.set_value("", window, cx);
+            s.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    /// Under the search box: the search terms panel (see [`Self::toggle_terms`]).
+    fn render_terms_panel(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.terms_open {
+            return None;
+        }
+        let count = self.terms.read(cx).value().lines().filter(|l| !l.trim().is_empty()).count();
+        let (hover, border, secondary, accent) = (p.hover, p.border, p.text_secondary, p.accent);
+        let tool = |id: &'static str, icon: L, label: SharedString, cx: &mut Context<Self>, f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            h_flex()
+                .id(id)
+                .role(Role::Button)
+                .h(px(28.))
+                .px_2()
+                .gap_1()
+                .items_center()
+                .rounded(theme::RADIUS_SM)
+                .border_1()
+                .border_color(border)
+                .text_xs()
+                .hover(move |s| s.bg(hover))
+                .cursor_pointer()
+                .child(Icon::new(icon).size(px(14.)))
+                .child(label)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    f(this, window, cx)
+                }))
+        };
+        let panel = v_flex()
+            .id("terms-panel")
+            .absolute()
+            .top(px(42.))
+            .right_0()
+            .w(px(460.))
+            .p_3()
+            .gap_2()
+            .rounded(theme::RADIUS)
+            .bg(p.card_bg)
+            .border_1()
+            .border_color(p.border)
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(h_flex().gap_2().items_center().child(Icon::new(L::List).size(px(15.)).text_color(accent)).child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Arama terimleri"))))
+            .child(div().text_xs().text_color(secondary).child(t!("Her satıra bir arama terimi yazın. * ve ? kullanılabilir; AND, OR, NOT büyük harfle yazılır.")))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .flex_wrap()
+                    .child(tool("terms-open", L::FolderOpen, t!("Listeyi aç").into(), cx, Self::load_terms))
+                    .child(tool("terms-save", L::Save, t!("Listeyi kaydet").into(), cx, Self::save_terms))
+                    .child(tool("terms-paste", L::ClipboardPaste, t!("Yapıştır").into(), cx, Self::paste_terms))
+                    .child(tool("terms-clear", L::Trash, t!("Temizle").into(), cx, Self::clear_terms)),
+            )
+            .child(Textarea::new(&self.terms).h(px(240.)))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().flex_1().text_xs().text_color(secondary).child(format!("{count} {}  ·  Ctrl+Enter", t!("terim"))))
+                    .child(tool("terms-close", L::X, t!("Kapat").into(), cx, |this, _, cx| {
+                        this.terms_open = false;
+                        cx.notify();
+                    }))
+                    .child(
+                        h_flex()
+                            .id("terms-run")
+                            .role(Role::Button)
+                            .h(px(28.))
+                            .px_3()
+                            .gap_1()
+                            .items_center()
+                            .rounded(theme::RADIUS_SM)
+                            .bg(accent)
+                            .text_color(gpui_kit::white())
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .cursor_pointer()
+                            .child(Icon::new(L::Search).size(px(14.)))
+                            .child(t!("Ara"))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.run_terms(window, cx)
+                            })),
+                    ),
+            );
+        Some(deferred(panel).with_priority(2).into_any_element())
+    }
+
     /// The search box's "latest revisions only" button: the results keep, of each drawing, the highest revision alone.
     fn toggle_latest_only(&mut self, cx: &mut Context<Self>) {
         if let Some(tab) = self.tabs.get(self.active).map(|t| t.view().clone()) {
@@ -4797,6 +4995,7 @@ impl Workspace {
         // FileSprint: the search has a box of its own to the right of the address bar, as in File Explorer (the address bar
         // keeps showing the path while a search is typed). Each box drops its own list under itself.
         let (suggestions, search_suggestions) = if self.search_mode { (None, self.render_search_history(p, cx)) } else { (self.render_suggestions(p, cx), None) };
+        let terms_panel = self.render_terms_panel(p, cx);
         let shown_query = active_query;
         let search_hint = format!("{} {}", t!("Ara"), crate::i18n::td(&loc.title()));
         let search_field: AnyElement = if searching {
@@ -4882,6 +5081,15 @@ impl Workspace {
             // the New Year's frost (seasonal.rs)
             .when(crate::seasonal::on(cx), |d| d.child(crate::seasonal::frost(if explorer_look { f32::from(theme::RADIUS) } else { 18. }, p.dark)))
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if this.terms_open {
+                    // (the list is being written: Esc closes its panel, every other key is the list's)
+                    if ev.keystroke.key == "escape" {
+                        this.terms_open = false;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                    return;
+                }
                 if this.search_mode && ev.keystroke.key == "escape" {
                     this.exit_search(window, cx);
                     cx.stop_propagation();
@@ -4947,7 +5155,10 @@ impl Workspace {
             }))
             .child(div().flex_1().min_w_0().overflow_hidden().child(search_field))
             .children(search_suggestions)
+            .children(terms_panel)
             .children(clear_search)
+            // FileSprint: several things searched for at once, a list with one on each line
+            .child(mode_btn("omni-terms", L::List, self.terms_open, "Arama terimleri listesi", cx, |this, window, cx| this.toggle_terms(window, cx)))
             // FileSprint: of each drawing the highest revision alone
             .when(searching || has_query, |d| {
                 d.child(mode_btn("omni-latest", L::BadgeCheck, latest_only, "Yalnızca en son revizyonlar", cx, |this, _, cx| this.toggle_latest_only(cx)))
@@ -4966,7 +5177,7 @@ impl Workspace {
             })
             .child(mode_btn("omni-search", L::Search, searching, "Ara  (Ctrl+F)", cx, |this, window, cx| this.enter_search(window, cx)))
             .on_click(cx.listener(|this, _, window, cx| {
-                if !this.search_mode {
+                if !this.search_mode && !this.terms_open {
                     this.enter_search(window, cx);
                 }
             }));

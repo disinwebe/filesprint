@@ -82,6 +82,8 @@ pub(crate) enum Matcher {
     Ext(Box<Matcher>, rf_core::namefilter::NameFilter),
     /// FileSprint: several things searched for at once ("*.pdf; *.dwg"): one of them matches.
     Any(Vec<Matcher>),
+    /// FileSprint: `valve AND pump`, `valve NOT old`: every one of the first matches, none of the second.
+    Both(Vec<Matcher>, Vec<Matcher>),
 }
 
 impl Matcher {
@@ -89,6 +91,12 @@ impl Matcher {
         let parts = rf_core::namefilter::alternatives(pattern);
         if parts.len() > 1 {
             return Matcher::Any(parts.iter().map(|p| Matcher::new(p)).collect());
+        }
+        // (the one part as `alternatives` left it: "a OR" is "a")
+        let pattern = parts.first().map_or(pattern, |p| p.as_str());
+        let (all, none) = rf_core::namefilter::clauses(pattern);
+        if all.len() != 1 || !none.is_empty() {
+            return Matcher::Both(all.iter().map(|p| Matcher::new(p)).collect(), none.iter().map(|p| Matcher::new(p)).collect());
         }
         if rf_core::namefilter::has_ext_word(pattern) {
             let f = rf_core::namefilter::parse(pattern);
@@ -114,6 +122,7 @@ impl Matcher {
             Matcher::Glob(p) => glob_match(p, &fold(name)),
             Matcher::Ext(m, f) => f.ext_ok(name) && m.is_match(name),
             Matcher::Any(parts) => parts.iter().any(|m| m.is_match(name)),
+            Matcher::Both(all, none) => all.iter().all(|m| m.is_match(name)) && !none.iter().any(|m| m.is_match(name)),
         }
     }
 }

@@ -5933,7 +5933,8 @@ fn about_wordmark(p: &Palette) -> AnyElement {
     use std::sync::{Arc, Mutex};
     static DRAWN: Mutex<[Option<Arc<gpui_kit::RenderImage>>; 2]> = Mutex::new([None, None]);
     const HEIGHT: f32 = 44.0;
-    let ink = if p.dark { crate::brand::WORDMARK_INK } else { "#1b1a1f" };
+    // (on a light page the name is in the logo's own navy)
+    let ink = if p.dark { crate::brand::WORDMARK_INK } else { "#0a0e2b" };
     let image = {
         let mut drawn = DRAWN.lock().unwrap_or_else(|e| e.into_inner());
         let slot = &mut drawn[p.dark as usize];

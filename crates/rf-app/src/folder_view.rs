@@ -2880,7 +2880,7 @@ impl FolderView {
                     }
                     // 1. our name index (milliseconds) when it covers this folder
                     // (several things at once, "a; b", are ours to search too: Windows' search has no such text)
-                    let glob = query.contains(['*', '?', ';', '|']);
+                    let glob = query.contains(['*', '?']) || rf_core::namefilter::is_compound(&query);
                     // What our own two searches read: "kind:video" as the list of that kind's extensions, so a search by kind
                     // works in every folder. Windows' search (step 2) gets the text as typed: it has its own "kind:".
                     let own = crate::search_kinds::expand(&query);
