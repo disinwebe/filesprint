@@ -168,6 +168,7 @@ const MENU_KEYS: &[(&str, &str)] = &[
     ("Ctrl+V", "PasteItems"),
     ("Ctrl+Shift+C", "CopyPath"),
     ("Ctrl+Shift+X", "CopyNames"),
+    ("Ctrl+Shift+L", "CopyList"),
     ("Ctrl+Alt+D", "DuplicateItems"),
     ("Shift+Del", "DeletePermanently"),
     ("Ctrl+Shift+S", "AddToShelf"),

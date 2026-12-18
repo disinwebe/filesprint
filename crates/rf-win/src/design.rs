@@ -17,7 +17,7 @@ use std::time::SystemTime;
 use image::RgbaImage;
 
 /// Design files whose embedded picture we show (lower case, no dot).
-pub const EXTENSIONS: &[&str] = &["cdr", "cdrt", "ai", "eps", "epsf", "fig", "kra", "ora", "sketch", "xd", "xmind", "pdn", "pip", "pix", "procreate"];
+pub const EXTENSIONS: &[&str] = &["cdr", "cdrt", "ai", "eps", "epsf", "fig", "kra", "ora", "sketch", "xd", "xmind", "pdn", "pip", "pix", "procreate", "dwg"];
 
 /// DOS EPS: a binary header in front of the PostScript that points to a TIFF or WMF preview.
 const DOS_EPS: [u8; 4] = [0xC5, 0xD0, 0xD3, 0xC6];
@@ -57,6 +57,8 @@ pub fn sniff(ext: &str, head: &[u8]) -> bool {
         "ai" => head.starts_with(b"%!PS") && contains(head, b"xmpGImg:image"),
         "eps" | "epsf" => head.starts_with(&DOS_EPS) || (head.starts_with(b"%!PS") && contains(head, b"xmpGImg:image")),
         "pdn" => head.starts_with(b"PDN"),
+        // an AutoCAD drawing: "AC10" and two digits of the version
+        "dwg" => head.starts_with(b"AC10"),
         // up to CorelDRAW X3 a RIFF file ("RIFF", size, "CDR" + version letter)
         "cdr" if head.starts_with(b"RIFF") && head.get(8..11) == Some(b"CDR") => true,
         e if is_design_ext(e) => head.starts_with(b"PK\x03\x04"),
@@ -359,6 +361,33 @@ fn dib(d: &[u8]) -> Option<RgbaImage> {
     decode(&bmp)
 }
 
+/// An AutoCAD drawing: the preview picture AutoCAD saves in the file (where it is: `rf_core::dwgthumb`). Not the drawing
+/// itself: a small picture of it, as sharp as AutoCAD made it.
+fn dwg(mut file: File) -> Option<RgbaImage> {
+    let len = file.metadata().ok()?.len();
+    let mut at = [0u8; 4];
+    file.seek(SeekFrom::Start(rf_core::dwgthumb::SEEKER_AT)).ok()?;
+    file.read_exact(&mut at).ok()?;
+    let section_at = u32::from_le_bytes(at) as u64;
+    if section_at == 0 || section_at >= len {
+        return None;
+    }
+    file.seek(SeekFrom::Start(section_at)).ok()?;
+    let mut section = Vec::new();
+    (&mut file).take(512).read_to_end(&mut section).ok()?;
+    let (kind, start, size) = rf_core::dwgthumb::locate(&section)?;
+    if size > ENTRY_MAX || start.checked_add(size)? > len {
+        return None;
+    }
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut d = vec![0u8; size as usize];
+    file.read_exact(&mut d).ok()?;
+    match kind {
+        rf_core::dwgthumb::Kind::Png => decode(&d),
+        rf_core::dwgthumb::Kind::Bitmap => dib(&d),
+    }
+}
+
 fn read_preview(path: &Path) -> Option<RgbaImage> {
     let ext = ext_of(path);
     if !is_design_ext(&ext) {
@@ -368,6 +397,9 @@ fn read_preview(path: &Path) -> Option<RgbaImage> {
     let mut head = [0u8; 12];
     file.read_exact(&mut head).ok()?;
     file.seek(SeekFrom::Start(0)).ok()?;
+    if ext == "dwg" {
+        return if head.starts_with(b"AC10") { dwg(file) } else { None };
+    }
     if head.starts_with(b"PK\x03\x04") {
         return zip_preview(file, &ext);
     }

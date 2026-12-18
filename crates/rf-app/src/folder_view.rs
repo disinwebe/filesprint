@@ -947,6 +947,8 @@ pub struct FolderView {
     pub history: History,
     /// Set by the workspace while this view is one of two panes.
     pub(crate) dual: bool,
+    /// FileSprint: a search's results keep, of each drawing, the highest revision alone (the search box's button).
+    pub(crate) latest_only: bool,
     /// Set by the workspace while the two panes of this view's tab are compared (Shift+F2).
     pub(crate) compare: Option<compare::CompareLink>,
     /// Set by the workspace: this is the pane that owns the settings page's glass lens (the focused pane, when it shows Settings). The
@@ -1339,6 +1341,7 @@ impl FolderView {
         let mut this = Self {
             history: History::new(location),
             dual: false,
+            latest_only: false,
             compare: None,
             lens_owner: false,
             library_save: None,
@@ -3646,6 +3649,33 @@ impl FolderView {
         } else {
             HashSet::new()
         };
+        if self.latest_only && !self.latest_rev.is_empty() {
+            // (the older revisions go; folders and files whose names carry no revision stay)
+            let older: HashSet<u32> = self
+                .visible
+                .iter()
+                .copied()
+                .filter(|ei| !self.latest_rev.contains(ei) && self.entries.get(*ei as usize).is_some_and(|e| !e.is_dir() && rf_core::revision::split(&e.name).is_some()))
+                .collect();
+            if self.rows.is_empty() {
+                self.visible.retain(|ei| !older.contains(ei));
+            } else {
+                // (grouped: the rows are rebuilt with the list, as for folded groups above)
+                let (mut rows, mut row_of_vi, mut visible) = (Vec::with_capacity(self.rows.len()), Vec::new(), Vec::new());
+                for r in std::mem::take(&mut self.rows) {
+                    match r {
+                        Row::Header(label, n) => rows.push(Row::Header(label, n)),
+                        Row::Item(vi) if !older.contains(&self.visible[vi]) => {
+                            row_of_vi.push(rows.len());
+                            rows.push(Row::Item(visible.len()));
+                            visible.push(self.visible[vi]);
+                        }
+                        Row::Item(_) => {}
+                    }
+                }
+                (self.rows, self.row_of_vi, self.visible) = (rows, row_of_vi, visible);
+            }
+        }
         // Never act on items the user can't see (filtered out / hidden).
         if !self.selected.is_empty() {
             let vis: HashSet<u32> = self.visible.iter().copied().collect();
@@ -6321,6 +6351,33 @@ impl FolderView {
     /// folder shows them, to paste into Notepad or a spreadsheet. With nothing selected: the name of every item shown.
     pub fn copy_names(&mut self, cx: &mut Context<Self>) {
         self.copy_names_with(true, cx)
+    }
+
+    pub fn set_latest_only(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.latest_only != on {
+            self.latest_only = on;
+            self.rebuild_visible();
+            cx.notify();
+        }
+    }
+
+    /// FileSprint's "Copy as a list" (Ctrl+Shift+L): the selected items (all of them with nothing selected) as rows of a table,
+    /// to paste into a spreadsheet for a transmittal or a drawing register: name, revision, folder, date modified, size in
+    /// bytes. Columns are set off by tabs, which is what Excel takes from the clipboard.
+    pub fn copy_list(&mut self, cx: &mut Context<Self>) {
+        let all = self.selected.is_empty();
+        let here = self.location().path().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut rows: Vec<String> = vec![format!("{}\t{}\t{}\t{}\t{} (bytes)", t!("Ad"), t!("Revizyon"), t!("Klasör"), t!("Değiştirilme"), t!("Boyut"))];
+        for i in self.visible.iter().copied().filter(|i| all || self.selected.contains(i)) {
+            let Some(e) = self.entries.get(i as usize) else { continue };
+            let folder = self.parent_of(i).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| here.clone());
+            let modified = if e.modified_ms > 0 { rf_core::format::datetime_full(e.modified_ms) } else { String::new() };
+            let size = if e.is_dir() { String::new() } else { e.size.to_string() };
+            rows.push(format!("{}\t{}\t{}\t{}\t{}", e.name, rf_core::revision::text(&e.name), folder, modified, size));
+        }
+        if rows.len() > 1 {
+            cx.write_to_clipboard(ClipboardItem::new_string(rows.join("\r\n")));
+        }
     }
 
     /// The same, and without the files' extensions when `with_ext` is false ("report.pdf" gives "report"; Ctrl+Alt+X). A
@@ -10409,6 +10466,7 @@ impl Render for FolderView {
             .on_action(cx.listener(|this, _: &CopyPath, _, cx| this.copy_path(cx)))
             .on_action(cx.listener(|this, _: &CopyPathQuoted, _, cx| this.copy_path_with(true, cx)))
             .on_action(cx.listener(|this, _: &CopyNames, _, cx| this.copy_names(cx)))
+            .on_action(cx.listener(|this, _: &CopyList, _, cx| this.copy_list(cx)))
             .on_action(cx.listener(|this, _: &CopyNamesNoExt, _, cx| this.copy_names_with(false, cx)))
             .on_action(cx.listener(|this, _: &RotateRight, window, cx| this.rotate_selection(true, window, cx)))
             .on_action(cx.listener(|this, _: &RotateLeft, window, cx| this.rotate_selection(false, window, cx)))

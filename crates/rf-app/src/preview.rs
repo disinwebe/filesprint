@@ -738,7 +738,7 @@ impl Preview {
         // Design files show the picture saved inside them (their thumbnail): CorelDRAW's preview
         // handler draws only the page, an empty sheet when the design sits beside it. Adobe's
         // handler for Illustrator / EPS draws the artwork itself, so it stays when installed.
-        if rf_win::design::is_design_ext(&ext) && !matches!(ext.as_str(), "ai" | "eps" | "epsf") {
+        if rf_win::design::is_design_ext(&ext) && !matches!(ext.as_str(), "ai" | "eps" | "epsf" | "dwg") {
             return false;
         }
         match self.handlers.get(&ext) {

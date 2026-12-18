@@ -156,6 +156,17 @@ pub struct SessionTabMark {
     pub pinned: bool,
     /// The name the user gave the tab ("" = none, the folder's name shows).
     pub name: String,
+    /// FileSprint: the colour the user gave the tab, 0xRRGGBB (0 = none).
+    pub color: u32,
+}
+
+/// FileSprint: a search kept by name of its own making (the tab strip's menu: "Save this search", "Saved searches"): the folder
+/// searched ("" = every indexed drive) and what was searched for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedSearch {
+    pub root: String,
+    pub query: String,
 }
 
 /// The second pane of a tab in the saved session (issue 20: a window split in two came back with one pane, at the left pane's
@@ -917,6 +928,8 @@ pub struct Settings {
     pub session_tab_marks: Vec<SessionTabMark>,
     /// Sessions saved by name (the tab strip's menu: "Save session…", "Open session").
     pub saved_sessions: Vec<NamedSession>,
+    /// FileSprint: the searches the user saved (see [`SavedSearch`]).
+    pub saved_searches: Vec<SavedSearch>,
     /// User pins. `None` = the default known folders.
     pub pinned: Option<Vec<PathBuf>>,
     /// Folder aliases: `@name` in the address box (Files' folder aliases).
@@ -1792,6 +1805,7 @@ impl Default for Settings {
             session_tab_marks: Vec::new(),
             session_active: 0,
             saved_sessions: Vec::new(),
+            saved_searches: Vec::new(),
             pinned: None,
             folder_aliases: Default::default(),
             hidden_drives: Vec::new(),

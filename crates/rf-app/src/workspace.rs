@@ -127,7 +127,7 @@ struct Tab {
     /// browsers and Arke keep a tab's name: it is the tab's name, not the folder's).
     name: Option<String>,
     /// FileSprint: a colour the user gave the tab (0xRRGGBB), to tell tabs apart at a glance: its icon takes the colour and the
-    /// tab a tint of it. Kept for as long as the window is open.
+    /// tab a tint of it. Kept with the session, as the tab's name is.
     color: Option<u32>,
 }
 
@@ -665,7 +665,7 @@ fn tab_marks(tabs: &[(bool, Option<String>)]) -> Vec<crate::settings::SessionTab
     tabs.iter()
         .enumerate()
         .filter(|(_, (pinned, name))| *pinned || name.is_some())
-        .map(|(tab, (pinned, name))| crate::settings::SessionTabMark { tab, pinned: *pinned, name: name.clone().unwrap_or_default() })
+        .map(|(tab, (pinned, name))| crate::settings::SessionTabMark { tab, pinned: *pinned, name: name.clone().unwrap_or_default(), color: 0 })
         .collect()
 }
 
@@ -717,7 +717,7 @@ fn session_key(left: &[String], panes: &[crate::settings::SessionPane], marks: &
     left.iter()
         .cloned()
         .chain(panes.iter().map(|p| format!("\u{1}{}\u{1}{}", p.tab, p.location)))
-        .chain(marks.iter().map(|m| format!("\u{2}{}\u{2}{}\u{2}{}", m.tab, m.pinned, m.name)))
+        .chain(marks.iter().map(|m| format!("\u{2}{}\u{2}{}\u{2}{}\u{2}{}", m.tab, m.pinned, m.name, m.color)))
         .collect()
 }
 
@@ -1668,7 +1668,14 @@ impl Workspace {
 
     /// The tabs as the session keeps them, now ([`session_record`]).
     fn session_now(&self, cx: &App) -> (Vec<String>, Vec<crate::settings::SessionPane>, Vec<crate::settings::SessionTabMark>) {
-        let marks = tab_marks(&self.tabs.iter().map(|t| (t.pinned, t.name.clone())).collect::<Vec<_>>());
+        let mut marks = tab_marks(&self.tabs.iter().map(|t| (t.pinned, t.name.clone())).collect::<Vec<_>>());
+        // FileSprint: the tabs' colours ride along in the marks
+        for (ix, color) in self.tabs.iter().enumerate().filter_map(|(ix, t)| t.color.map(|c| (ix, c))) {
+            match marks.iter_mut().find(|m| m.tab == ix) {
+                Some(m) => m.color = color,
+                None => marks.push(crate::settings::SessionTabMark { tab: ix, pinned: false, name: String::new(), color }),
+            }
+        }
         let tabs: Vec<(Location, Option<(Location, bool)>)> =
             self.tabs.iter().map(|t| (t.left.read(cx).location().clone(), t.right.as_ref().map(|r| (r.read(cx).location().clone(), t.right_active)))).collect();
         let (left, panes) = session_record(&tabs);
@@ -1700,6 +1707,11 @@ impl Workspace {
         for (t, (pinned, name)) in self.tabs.iter_mut().skip(from).zip(marks_to_restore(marks, n)) {
             t.pinned = pinned;
             t.name = name;
+        }
+        for m in marks.iter().filter(|m| m.color != 0 && m.tab < n) {
+            if let Some(t) = self.tabs.get_mut(from + m.tab) {
+                t.color = Some(m.color);
+            }
         }
     }
 
@@ -2486,6 +2498,40 @@ impl Workspace {
                 .detach();
             };
             items.insert(5, Item::action(t!("Terminalde aç"), MenuIcon::Lucide(L::SquareTerminal), open));
+        }
+        // FileSprint: searches kept for later. A tab that shows a search can save it; the saved ones open in a tab of their own.
+        let search_here = self.tabs.get(ix).is_some_and(|t| matches!(t.view().read(cx).location(), Location::Search { .. }));
+        items.push(Item::Separator);
+        items.push(Item::action(t!("Bu aramayı kaydet"), MenuIcon::Lucide(L::Bookmark), act(|ws, ix, _, cx| ws.save_search(ix, cx))).enabled(search_here));
+        let searches = cx.global::<crate::settings::Settings>().saved_searches.clone();
+        if !searches.is_empty() {
+            let label = |s: &crate::settings::SavedSearch| {
+                let folder = Path::new(&s.root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| s.root.clone());
+                format!("{}  ({})", s.query, folder)
+            };
+            let open: Vec<Item> = searches
+                .iter()
+                .map(|s| {
+                    let (s, me) = (s.clone(), me.clone());
+                    Item::action(label(&s), MenuIcon::Lucide(L::Search), move |w, cx| {
+                        if let Some(ws) = me.upgrade() {
+                            ws.update(cx, |ws, cx| ws.open_tab(Location::Search { root: PathBuf::from(&s.root), query: s.query.clone() }, w, cx));
+                        }
+                    })
+                })
+                .collect();
+            let remove: Vec<Item> = searches
+                .iter()
+                .map(|s| {
+                    let s = s.clone();
+                    Item::action(label(&s), MenuIcon::None, move |_, cx| {
+                        let s = s.clone();
+                        crate::settings::update(cx, move |all| all.saved_searches.retain(|x| *x != s));
+                    })
+                })
+                .collect();
+            items.push(Item::sub(t!("Kayıtlı aramalar"), MenuIcon::Lucide(L::Search), open));
+            items.push(Item::sub(t!("Kayıtlı aramayı sil"), MenuIcon::Lucide(L::Trash), remove));
         }
         if !saved.is_empty() {
             let open: Vec<Item> = saved
@@ -3295,6 +3341,30 @@ impl Workspace {
         // the globe button widens the search to every indexed drive (issue 736)
         let root = if self.search_everywhere { PathBuf::new() } else { root };
         tab.update(cx, |v, cx| v.live_search(root, q, cx));
+    }
+
+    /// Keeps the search tab `ix` shows among the saved searches (once: the same folder and words are not kept twice).
+    fn save_search(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(Location::Search { root, query }) = self.tabs.get(ix).map(|t| t.view().read(cx).location().clone()) else {
+            return;
+        };
+        let saved = crate::settings::SavedSearch { root: root.to_string_lossy().into_owned(), query };
+        crate::settings::update(cx, move |s| {
+            if !s.saved_searches.contains(&saved) {
+                s.saved_searches.push(saved);
+            }
+        });
+    }
+
+    /// The search box's "latest revisions only" button: the results keep, of each drawing, the highest revision alone.
+    fn toggle_latest_only(&mut self, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.get(self.active).map(|t| t.view().clone()) {
+            tab.update(cx, |v, cx| {
+                let on = !v.latest_only;
+                v.set_latest_only(on, cx);
+            });
+            cx.notify();
+        }
     }
 
     fn set_tab_color(&mut self, ix: usize, color: Option<u32>, cx: &mut Context<Self>) {
@@ -4743,6 +4813,8 @@ impl Workspace {
             self.render_breadcrumb(&loc, p, cx).into_any_element()
         };
         let focused = self.editing_address;
+        let has_query = shown_query.is_some();
+        let latest_only = self.tabs.get(self.active).is_some_and(|t| t.view().read(cx).latest_only);
         // (the active search's cross, in the search box while it is not being typed in)
         let clear_search = shown_query.filter(|_| !searching).map(|_| {
             div()
@@ -4876,6 +4948,10 @@ impl Workspace {
             .child(div().flex_1().min_w_0().overflow_hidden().child(search_field))
             .children(search_suggestions)
             .children(clear_search)
+            // FileSprint: of each drawing the highest revision alone
+            .when(searching || has_query, |d| {
+                d.child(mode_btn("omni-latest", L::BadgeCheck, latest_only, "Yalnızca en son revizyonlar", cx, |this, _, cx| this.toggle_latest_only(cx)))
+            })
             // (issue 736: while searching, the globe widens the scope to every indexed drive —
             // the scope a search on Home already has; the chip of a live everywhere-search is the same thing)
             .when(searching, |d| {
@@ -9805,9 +9881,9 @@ mod pinned_tab_tests {
         assert_eq!(marks_to_restore(&marks, 4), tabs);
         // pinned tabs are a group at the left end: a pinned mark after an unpinned tab does not count; a blank name is no name
         let odd = [
-            SessionTabMark { tab: 0, pinned: false, name: String::new() },
-            SessionTabMark { tab: 1, pinned: true, name: "  ".into() },
-            SessionTabMark { tab: 9, pinned: true, name: "gone".into() },
+            SessionTabMark { tab: 0, pinned: false, name: String::new(), color: 0 },
+            SessionTabMark { tab: 1, pinned: true, name: "  ".into(), color: 0 },
+            SessionTabMark { tab: 9, pinned: true, name: "gone".into(), color: 0 },
         ];
         assert_eq!(marks_to_restore(&odd, 3), vec![(false, None); 3]);
     }
@@ -9819,8 +9895,8 @@ mod pinned_tab_tests {
         assert!(old.saved_sessions[0].marks.is_empty());
         // an entry that names only its tab reads with the rest at their defaults
         let part: Settings = toml::from_str("[[session_tab_marks]]\ntab = 1\npinned = true\n").unwrap();
-        assert_eq!(part.session_tab_marks, [SessionTabMark { tab: 1, pinned: true, name: String::new() }]);
-        let marks = vec![SessionTabMark { tab: 0, pinned: true, name: "Work".into() }, SessionTabMark { tab: 3, pinned: false, name: "Misc".into() }];
+        assert_eq!(part.session_tab_marks, [SessionTabMark { tab: 1, pinned: true, name: String::new(), color: 0 }]);
+        let marks = vec![SessionTabMark { tab: 0, pinned: true, name: "Work".into(), color: 0 }, SessionTabMark { tab: 3, pinned: false, name: "Misc".into(), color: 0 }];
         let s = Settings { session_tab_marks: marks.clone(), ..Default::default() };
         let back: Settings = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
         assert_eq!(back.session_tab_marks, marks);

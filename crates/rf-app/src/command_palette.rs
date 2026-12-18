@@ -129,6 +129,7 @@ fn commands() -> Vec<Cmd> {
         cmd!("Yolu kopyala", "Ctrl+Shift+C", L::Link, CopyPath),
         cmd!("Adları kopyala", "Ctrl+Shift+X", L::Link, CopyNames),
         cmd!("Adları uzantısız kopyala", "Ctrl+Alt+X", L::Link, CopyNamesNoExt),
+        cmd!("Liste olarak kopyala (Excel)", "Ctrl+Shift+L", L::FileSpreadsheet, CopyList),
         cmd!("Birlikte aç…", "", L::AppWindow, OpenWith),
         cmd!("Özellikler", "Alt+Enter", L::Info, Properties),
         cmd!("Sağ tık menüsü", "Shift+F10", L::Menu, ShowContextMenu),

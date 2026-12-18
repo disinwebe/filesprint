@@ -16,5 +16,10 @@ without extensions" (Ctrl+Alt+X). In the results of a search, the Details list w
 Also: "Open folder location" on several search results opens each folder in a tab of its own, and a tab can be given a
 colour from its right-click menu ("Tab colour").
 
+Also: tab colours are kept with the session; the search box has a "Latest revisions only" button; revisions are read from
+more name styles (`.002`, `Rev A`, `_R1`, `-B`: see `crates/rf-core/src/revision.rs`); "Copy as a list (for Excel)"
+(Ctrl+Shift+L) copies name, revision, folder, date and size as a table; searches can be saved and reopened from the tab
+strip's right-click menu; and a DWG file shows the preview picture AutoCAD saved in it.
+
 Third-party parts keep their own licences: the GPUI fork (Apache-2.0), the vendored Velopack library (`vendor/velopack`,
 MIT), Bricolage Grotesque and Doto fonts (SIL OFL 1.1), Lucide icons (ISC), and the crates listed in `Cargo.lock`.

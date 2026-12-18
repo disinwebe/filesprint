@@ -475,6 +475,7 @@ impl FolderView {
                     .side(L::TextCursorInput, t!("Uzantısız kopyala"), false, act(me, |v, _, cx| v.copy_names_with(false, cx)))
                     .side_keys("Ctrl+Alt+X"),
             );
+            v.push(Item::action(t!("Liste olarak kopyala (Excel)"), icon(L::FileSpreadsheet), act(me, |v, _, cx| v.copy_list(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+Shift+L", cx)));
         }
         // The commands seldom needed come with Shift held (Shift+right-click, Shift+F10), as Explorer's extended commands do, or always
         // with Settings › General › "Always show every command" (the full menus are long).
@@ -850,6 +851,7 @@ impl FolderView {
         // (nothing is selected on the folder's background: the names of everything it shows)
         v.push(Item::action(t!("Adları kopyala"), icon(L::ClipboardCopy), act(me, |v, _, cx| v.copy_names(cx))));
         v.push(Item::action(t!("Adları uzantısız kopyala"), icon(L::ClipboardCopy), act(me, |v, _, cx| v.copy_names_with(false, cx))));
+        v.push(Item::action(t!("Liste olarak kopyala (Excel)"), icon(L::FileSpreadsheet), act(me, |v, _, cx| v.copy_list(cx))));
         if !self.is_search() && !crate::archive_view::is_browsable_path(dir) && !rf_win::ftp::is_remote(dir) {
             let d = dir.to_path_buf();
             v.push(Item::action(t!("Disk kullanımını göster"), icon(L::ChartPie), act(me, move |_, _, cx| {

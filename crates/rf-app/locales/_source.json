@@ -19239,5 +19239,41 @@
   "key": "Renk yok",
   "tr": "Renk yok",
   "en": "No colour"
+ },
+ {
+  "id": "d4835391",
+  "key": "Revizyon",
+  "tr": "Revizyon",
+  "en": "Revision"
+ },
+ {
+  "id": "475b2bad",
+  "key": "Liste olarak kopyala (Excel)",
+  "tr": "Liste olarak kopyala (Excel)",
+  "en": "Copy as a list (for Excel)"
+ },
+ {
+  "id": "7e1ddeac",
+  "key": "Yalnızca en son revizyonlar",
+  "tr": "Yalnızca en son revizyonlar",
+  "en": "Latest revisions only"
+ },
+ {
+  "id": "b9d8bf38",
+  "key": "Bu aramayı kaydet",
+  "tr": "Bu aramayı kaydet",
+  "en": "Save this search"
+ },
+ {
+  "id": "f92e277f",
+  "key": "Kayıtlı aramalar",
+  "tr": "Kayıtlı aramalar",
+  "en": "Saved searches"
+ },
+ {
+  "id": "53a15c38",
+  "key": "Kayıtlı aramayı sil",
+  "tr": "Kayıtlı aramayı sil",
+  "en": "Remove a saved search"
  }
 ]
