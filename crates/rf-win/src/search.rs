@@ -80,10 +80,16 @@ pub(crate) enum Matcher {
     Glob(Vec<char>),
     /// `ext:pdf` words in the text: the extension is one of those, and the name matches what the other words ask.
     Ext(Box<Matcher>, rf_core::namefilter::NameFilter),
+    /// FileSprint: several things searched for at once ("*.pdf; *.dwg"): one of them matches.
+    Any(Vec<Matcher>),
 }
 
 impl Matcher {
     pub(crate) fn new(pattern: &str) -> Self {
+        let parts = rf_core::namefilter::alternatives(pattern);
+        if parts.len() > 1 {
+            return Matcher::Any(parts.iter().map(|p| Matcher::new(p)).collect());
+        }
         if rf_core::namefilter::has_ext_word(pattern) {
             let f = rf_core::namefilter::parse(pattern);
             return Matcher::Ext(Box::new(Matcher::new(&f.name)), f);
@@ -107,6 +113,7 @@ impl Matcher {
             }
             Matcher::Glob(p) => glob_match(p, &fold(name)),
             Matcher::Ext(m, f) => f.ext_ok(name) && m.is_match(name),
+            Matcher::Any(parts) => parts.iter().any(|m| m.is_match(name)),
         }
     }
 }

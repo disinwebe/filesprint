@@ -127,7 +127,16 @@ impl Filter {
         if !self.query.is_empty() {
             let by_ext = crate::namefilter::has_ext_word(&self.query).then(|| crate::namefilter::parse(&self.query));
             let text = by_ext.as_ref().map_or(self.query.as_str(), |f| f.name.as_str());
-            let found = |name: &str| text.is_empty() || if text.contains(['*', '?']) { matches_patterns(text, name) } else { contains_ignore_case(name, text) };
+            let one = |text: &str, name: &str| if text.contains(['*', '?']) { matches_patterns(text, name) } else { contains_ignore_case(name, text) };
+            // ("*.pdf; valve": several things at once, a name is found by any of them; see `namefilter::alternatives`)
+            let parts = (by_ext.is_none() && text.contains([';', '|'])).then(|| crate::namefilter::alternatives(text));
+            let found = |name: &str| {
+                text.is_empty()
+                    || match &parts {
+                        Some(parts) => parts.iter().any(|t| t.is_empty() || one(t, name)),
+                        None => one(text, name),
+                    }
+            };
             if by_ext.as_ref().is_some_and(|f| !f.ext_ok(&e.name)) || (!found(&e.name) && !e.label.as_deref().is_some_and(found)) {
                 return false;
             }

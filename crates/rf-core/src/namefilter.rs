@@ -34,6 +34,17 @@ fn ext_list(word: &str) -> Option<(bool, &str)> {
     (head.eq_ignore_ascii_case("ext:") && !rest.trim_matches(['.', ',', ';', '=']).is_empty()).then_some((out, rest))
 }
 
+/// FileSprint: several things searched for at once. `*.pdf; *.dwg`, `SA-22*|PA-22*`, `valve; pump`: the parts a text is made
+/// of when `;` or `|` stand between them, trimmed, the empty ones left out. A text without them is its one part, and so is a
+/// text with an `ext:` word (its list is written with `;` too). A name is found when one of the parts finds it.
+pub fn alternatives(text: &str) -> Vec<String> {
+    if !text.contains([';', '|']) || has_ext_word(text) {
+        return vec![text.trim().to_string()];
+    }
+    let parts: Vec<String> = text.split([';', '|']).map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect();
+    if parts.is_empty() { vec![String::new()] } else { parts }
+}
+
 pub fn parse(text: &str) -> NameFilter {
     let (mut exts, mut not_exts): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     let mut name: Vec<&str> = Vec::new();
@@ -85,6 +96,16 @@ impl NameFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_with_semicolons_or_bars_is_several_searches() {
+        assert_eq!(alternatives("*.pdf; *.dwg"), ["*.pdf", "*.dwg"]);
+        assert_eq!(alternatives("SA-22*|PA-22* ; valve"), ["SA-22*", "PA-22*", "valve"]);
+        assert_eq!(alternatives("  report  "), ["report"]);
+        assert_eq!(alternatives("a;;b;"), ["a", "b"]);
+        assert_eq!(alternatives(";"), [""]);
+        assert_eq!(alternatives("plan ext:jpg;png"), ["plan ext:jpg;png"], "an ext: list keeps its semicolons");
+    }
 
     #[test]
     fn ext_words_are_taken_out_of_the_text() {

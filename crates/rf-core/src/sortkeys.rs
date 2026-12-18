@@ -142,7 +142,7 @@ impl SortKey {
     /// Keys beyond the five a column of the file list always had. They are never written to the
     /// Settings file (see `make_layout_default`), and the layout file keeps them apart.
     pub fn is_extra(self) -> bool {
-        matches!(self, SortKey::Tag | SortKey::Path | SortKey::Sync)
+        matches!(self, SortKey::Tag | SortKey::Path | SortKey::Sync | SortKey::Revision)
     }
 
     /// The key needs one rank per entry made before the sort ([`NO_RANK`], [`rank_paths`]).
@@ -158,6 +158,7 @@ impl SortKey {
             SortKey::Tag => (SortKey::Name, Some("tag")),
             SortKey::Path => (SortKey::Name, Some("path")),
             SortKey::Sync => (SortKey::Name, Some("sync")),
+            SortKey::Revision => (SortKey::Name, Some("revision")),
             old => (old, None),
         }
     }
@@ -169,6 +170,7 @@ impl SortKey {
             Some("tag") => SortKey::Tag,
             Some("path") => SortKey::Path,
             Some("sync") => SortKey::Sync,
+            Some("revision") => SortKey::Revision,
             _ => base,
         }
     }
@@ -182,6 +184,16 @@ mod tests {
 
     fn file(name: &str, a: u32) -> Entry {
         Entry::new(name, EntryKind::File, 1, 1, 1, a)
+    }
+
+    #[test]
+    fn a_sort_by_revision_puts_names_without_one_first_then_letters_then_numbers() {
+        let es: Vec<Entry> = ["D-1.002.pdf", "notes.txt", "D-1_Rev B.pdf", "D-1.001.pdf", "D-1_Rev A.pdf"].iter().map(|n| file(n, 0)).collect();
+        let mut idx: Vec<u32> = (0..es.len() as u32).collect();
+        SortSpec { key: SortKey::Revision, ..SortSpec::default() }.sort_indices(&es, &mut idx);
+        assert_eq!(idx, vec![1, 4, 2, 3, 0]);
+        assert_eq!(SortKey::from_stored(SortKey::Revision.stored().0, SortKey::Revision.stored().1), SortKey::Revision);
+        assert!(SortKey::Revision.is_extra() && !SortKey::Revision.needs_ranks());
     }
 
     #[test]

@@ -1000,6 +1000,8 @@ fn sort_items(me: &Me, sort: rf_core::SortSpec, offers: crate::folder_view::sort
     if offers.sync {
         v.push(by(t!("Eşitleme durumu"), SortKey::Sync));
     }
+    // FileSprint: by the drawing's revision (files whose names carry none come first)
+    v.push(by(t!("Revizyon"), SortKey::Revision));
     // properties (Date taken, the folder's property columns): in every layout, not only from a Details column's header
     v.extend(prop_items);
     v.push(Item::Separator);

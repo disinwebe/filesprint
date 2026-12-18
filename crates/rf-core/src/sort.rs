@@ -21,6 +21,14 @@ pub enum SortKey {
     Path,
     /// By the sync column's state (online only, here, always here).
     Sync,
+    /// FileSprint: by the drawing's revision, read from the name (`crate::revision`): files whose names carry none first, then
+    /// the letters, then the numbers.
+    Revision,
+}
+
+/// Where an entry stands in a sort by revision (0: a folder, or a name with no revision).
+fn revision_rank(e: &Entry) -> u64 {
+    if e.is_dir() { 0 } else { crate::revision::parse(&e.name).map_or(0, |r| r.rank) }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -100,6 +108,7 @@ impl SortSpec {
             SortKey::Size => a.size.cmp(&b.size),
             SortKey::Type => a.ext.cmp(&b.ext),
             SortKey::Sync => crate::sortkeys::sync_rank(a).cmp(&crate::sortkeys::sync_rank(b)),
+            SortKey::Revision => revision_rank(a).cmp(&revision_rank(b)),
         };
         self.directed(primary.then_with(|| natural_cmp(a.shown(), b.shown())))
     }
@@ -118,6 +127,7 @@ impl SortSpec {
             SortKey::Size => a.size.cmp(&b.size),
             SortKey::Type => a.ext.cmp(&b.ext),
             SortKey::Sync => crate::sortkeys::sync_rank(a).cmp(&crate::sortkeys::sync_rank(b)),
+            SortKey::Revision => revision_rank(a).cmp(&revision_rank(b)),
         };
         self.directed(primary)
     }

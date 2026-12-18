@@ -517,9 +517,14 @@ struct Cols {
     tags: bool,
     git: bool,
     sync: bool,
+    /// FileSprint: the Revision column, where a file shown has a revision in its name
+    revision: bool,
     /// commit message, author, date, hash
     commit: [bool; 4],
 }
+
+/// The Revision column's width (it holds a few letters or digits; it is not resized).
+const REV_COL_W: f32 = 84.;
 
 /// The Name column's index for the column drag (the other columns are 0..11, see `col_widths`).
 const NAME_COL: usize = 11;
@@ -536,6 +541,8 @@ struct ColumnMove(ColKey);
 /// The Details columns after Name that can be put in another order. (Name stays first: it stands still while the others scroll.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ColKey {
+    /// FileSprint: the drawing's revision, read from the file's name (`rf_core::revision`).
+    Revision,
     Tags,
     Git,
     Sync,
@@ -551,7 +558,8 @@ pub(crate) enum ColKey {
 
 impl ColKey {
     /// The order they always stood in.
-    pub(crate) const DEFAULT: [ColKey; 11] = [
+    pub(crate) const DEFAULT: [ColKey; 12] = [
+        ColKey::Revision,
         ColKey::Tags,
         ColKey::Git,
         ColKey::Sync,
@@ -568,6 +576,7 @@ impl ColKey {
     /// The name the order is saved under.
     pub(crate) fn name(self) -> &'static str {
         match self {
+            ColKey::Revision => "revision",
             ColKey::Tags => "tags",
             ColKey::Git => "git",
             ColKey::Sync => "sync",
@@ -1044,6 +1053,8 @@ pub struct FolderView {
     /// Whether any entry is a cloud file, for the entries generation it was worked out for (the
     /// Sync column; asked several times per frame).
     cloud_cache: std::cell::Cell<Option<(u64, bool)>>,
+    /// FileSprint: a file shown has a revision in its name: the Details list then has its Revision column.
+    rev_any: bool,
     pub sort: SortSpec,
     /// The columns after `sort.key` in a sort by several (Shift+click on headers, Details). Empty
     /// for the menu's sorts and a plain click. Whoever changes it drops `sorted_cache`: the cache
@@ -1393,6 +1404,7 @@ impl FolderView {
             sorted_cache: None,
             entries_gen: 0,
             cloud_cache: Default::default(),
+            rev_any: false,
             parents: Vec::new(),
             shell_items: Vec::new(),
             shell_kept: std::collections::HashSet::new(),
@@ -2867,7 +2879,8 @@ impl FolderView {
                         return;
                     }
                     // 1. our name index (milliseconds) when it covers this folder
-                    let glob = query.contains(['*', '?']);
+                    // (several things at once, "a; b", are ours to search too: Windows' search has no such text)
+                    let glob = query.contains(['*', '?', ';', '|']);
                     // What our own two searches read: "kind:video" as the list of that kind's extensions, so a search by kind
                     // works in every folder. Windows' search (step 2) gets the text as typed: it has its own "kind:".
                     let own = crate::search_kinds::expand(&query);
@@ -3639,6 +3652,7 @@ impl FolderView {
             }
             (self.rows, self.row_of_vi, self.visible) = (rows, row_of_vi, visible);
         }
+        self.rev_any = self.visible.iter().any(|ei| self.entries.get(*ei as usize).is_some_and(|e| !e.is_dir() && rf_core::revision::split(&e.name).is_some()));
         // (in the results of a search only: there the revisions of a drawing stand among many others, and the label finds the one
         // to open; in a folder's own list it would only repeat what the names say)
         self.latest_rev = if matches!(self.location(), Location::Search { .. }) {
@@ -7497,7 +7511,7 @@ impl FolderView {
         let date = take(c.git_date && repo, w[9]);
         let author = take(c.git_author && repo, w[8]);
         let hash = take(c.git_hash && repo, w[10]);
-        Cols { modified, created, kind, size, tags, git, sync, commit: [message, author, date, hash] }
+        Cols { modified, created, kind, size, tags, git, sync, revision: self.rev_any, commit: [message, author, date, hash] }
     }
 
     /// The Details columns after Name, sideways: how wide they are together, and how much of that the pane shows beside the Name
@@ -7528,7 +7542,7 @@ impl FolderView {
         let vis = self.visible_cols(cx);
         let w = self.col_widths(cx);
         let mut used = 0.;
-        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6])] {
+        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6]), (vis.revision, REV_COL_W)] {
             if on {
                 used += width;
             }
@@ -7626,7 +7640,7 @@ impl FolderView {
         let vis = self.visible_cols(cx);
         let w = self.col_widths(cx);
         let mut used = 0.;
-        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6])] {
+        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6]), (vis.revision, REV_COL_W)] {
             if on {
                 used += width;
             }
@@ -7779,6 +7793,9 @@ impl FolderView {
                 }
                 if show_sync {
                     cells.push((ColKey::Sync, self.sortx_header("h-sync", t!("Eşitleme durumu"), w[6], SortKey::Sync, p, cx).child(handle(6, cx))));
+                }
+                if vis.revision {
+                    cells.push((ColKey::Revision, self.sortx_header("h-rev", t!("Revizyon"), REV_COL_W, SortKey::Revision, p, cx)));
                 }
                 for (i, (id, label)) in [("h-gmsg", t!("Son commit mesajı")), ("h-gauth", t!("Commit yazarı")), ("h-gdate", t!("Commit tarihi")), ("h-ghash", t!("Commit hash"))].into_iter().enumerate() {
                     if vis.commit[i] {
@@ -7973,6 +7990,7 @@ impl FolderView {
         let grouped = self.grouped();
         let row_h = self.row_h();
         let (col_tags, col_git, col_sync) = (vis.tags, vis.git, vis.sync);
+        let col_rev = vis.revision;
         // columns for Windows properties: None (and nothing else below runs) when the user has added none
         let prop_ctx = self.props_row_ctx(cx);
         // the marks of a compared split tab (Shift+F2)
@@ -8052,6 +8070,10 @@ impl FolderView {
                 .and_then(|d| self.images.update(cx, |c, cx| c.icon(&d, e, cx)));
             let overlay = self.overlay_of(ei, px(16.), cx);
             let e = &self.entries[ei as usize];
+            let rev_cell = col_rev.then(|| {
+                let text = if e.is_dir() { String::new() } else { rf_core::revision::text(&e.name) };
+                div().w(px(REV_COL_W)).flex_shrink_0().px_2().flex().text_color(p.text_secondary).whitespace_nowrap().overflow_hidden().text_ellipsis().child(Self::held_text(text, cx))
+            });
             let git_state = self.git.as_ref().and_then(|g| rf_win::git::state_for_child(g, self.parent_of(ei)?, &e.name));
             let git_cell = col_git.then(|| {
                 let (label, color) = match git_state {
@@ -8342,6 +8364,7 @@ impl FolderView {
                     cells.extend(tag_cell.map(|c| (ColKey::Tags, c.into_any_element())));
                     cells.extend(git_cell.map(|c| (ColKey::Git, c.into_any_element())));
                     cells.extend(sync_cell.map(|c| (ColKey::Sync, c.into_any_element())));
+                    cells.extend(rev_cell.map(|c| (ColKey::Revision, c.into_any_element())));
                     cells.extend(commit_cells);
                     cells.extend(show_date.then(|| (ColKey::Modified, {
                     div()

@@ -21,5 +21,8 @@ more name styles (`.002`, `Rev A`, `_R1`, `-B`: see `crates/rf-core/src/revision
 (Ctrl+Shift+L) copies name, revision, folder, date and size as a table; searches can be saved and reopened from the tab
 strip's right-click menu; and a DWG file shows the preview picture AutoCAD saved in it.
 
+Also: a search text can hold several things at once, set off by `;` or `|` (`*.pdf; *.dwg`, `SA-22*|PA-22*`); and the
+Details list has a Revision column where a file shown has a revision in its name, with "Revision" in the sort menu.
+
 Third-party parts keep their own licences: the GPUI fork (Apache-2.0), the vendored Velopack library (`vendor/velopack`,
 MIT), Bricolage Grotesque and Doto fonts (SIL OFL 1.1), Lucide icons (ISC), and the crates listed in `Cargo.lock`.
