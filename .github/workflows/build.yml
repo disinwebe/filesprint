@@ -73,8 +73,10 @@ jobs:
           mkdir -p out
           cp build-log-mac.txt out/ 2>/dev/null || true
           if [ -d macos/build/filesprint.app ]; then
-            mv macos/build/filesprint.app macos/build/FileSprint.app
-            ditto -c -k --keepParent macos/build/FileSprint.app out/FileSprint-mac.zip
+            mkdir -p macos/build/pack
+            mv macos/build/filesprint.app macos/build/pack/FileSprint.app
+            cp LICENSE NOTICE.md macos/build/pack/
+            ditto -c -k macos/build/pack out/FileSprint-mac.zip
           fi
       - uses: actions/upload-artifact@v4
         if: always()
