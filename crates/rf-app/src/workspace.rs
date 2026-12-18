@@ -4996,6 +4996,10 @@ impl Workspace {
         // keeps showing the path while a search is typed). Each box drops its own list under itself.
         let (suggestions, search_suggestions) = if self.search_mode { (None, self.render_search_history(p, cx)) } else { (self.render_suggestions(p, cx), None) };
         let terms_panel = self.render_terms_panel(p, cx);
+        let can_copy_loc = match &loc {
+            Location::Search { root, .. } => !root.as_os_str().is_empty(),
+            l => l.path().is_some(),
+        };
         let shown_query = active_query;
         let search_hint = format!("{} {}", t!("Ara"), crate::i18n::td(&loc.title()));
         let search_field: AnyElement = if searching {
@@ -5202,6 +5206,16 @@ impl Workspace {
             )
             .child(self.nav_button("up", L::ArrowUp, can_up, p, cx, |this, window, cx| this.nav_history(window, cx, |v, cx| v.up(cx))))
             .child(self.nav_button("refresh", L::RotateCw, true, p, cx, |this, _, cx| this.with_tab(cx, |v, cx| v.refresh(cx))))
+            // FileSprint: the folder's location as text on the clipboard (of a search: the folder searched)
+            .child(self.nav_button("copyloc", L::Copy, can_copy_loc, p, cx, |this, _, cx| {
+                let path = match this.active_tab().read(cx).location() {
+                    Location::Search { root, .. } => Some(root.clone()),
+                    l => l.path().map(Path::to_path_buf),
+                };
+                if let Some(path) = path.filter(|p| !p.as_os_str().is_empty()) {
+                    cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string()));
+                }
+            }))
             .child(omnibar)
             .child(search_box)
             .child(crate::status_center::render_button(&self.ops, p, cx))
@@ -7852,6 +7866,7 @@ fn tooltip_text(id: &str) -> &'static str {
         "fwd" => t!("İleri  (Alt+→)"),
         "up" => t!("Üst klasör  (Alt+↑)"),
         "refresh" => t!("Yenile  (F5)"),
+        "copyloc" => t!("Klasör konumunu kopyala"),
         "settings" => t!("Ayarlar"),
         "hidden" => t!("Gizli öğeleri göster/gizle  (Ctrl+H)"),
         "terminal" => t!("Terminalde aç"),

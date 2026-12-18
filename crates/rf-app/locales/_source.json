@@ -19317,5 +19317,11 @@
   "key": "terim",
   "tr": "terim",
   "en": "terms"
+ },
+ {
+  "id": "1e81740a",
+  "key": "Klasör konumunu kopyala",
+  "tr": "Klasör konumunu kopyala",
+  "en": "Copy folder location"
  }
 ]

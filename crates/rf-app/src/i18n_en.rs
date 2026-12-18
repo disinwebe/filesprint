@@ -108,6 +108,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Arama terimleri listesi", "Search terms list: several files at once"),
     ("Her satıra bir arama terimi", "One search term on each line"),
     ("Her satıra bir arama terimi yazın. * ve ? kullanılabilir; AND, OR, NOT büyük harfle yazılır.", "Enter each search term on a separate line. * and ? may be used; write AND, OR, NOT in capitals."),
+    ("Klasör konumunu kopyala", "Copy folder location"),
     ("Listeyi aç", "Open list"),
     ("Listeyi kaydet", "Save list"),
     ("terim", "terms"),
