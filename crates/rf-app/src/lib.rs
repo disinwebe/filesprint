@@ -52,6 +52,7 @@ mod text_menu;
 mod hover_tip;
 mod prop_chooser;
 mod hash_panel;
+mod pages;
 mod i18n;
 mod i18n_en;
 mod folder_history;

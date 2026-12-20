@@ -519,12 +519,16 @@ struct Cols {
     sync: bool,
     /// FileSprint: the Revision column, where a file shown has a revision in its name
     revision: bool,
+    /// FileSprint: the Pages column, where a document shown can be counted (PDF, Word, PowerPoint)
+    pages: bool,
     /// commit message, author, date, hash
     commit: [bool; 4],
 }
 
 /// The Revision column's width (it holds a few letters or digits; it is not resized).
 const REV_COL_W: f32 = 84.;
+/// The Pages column's width (a number; it is not resized).
+const PAGES_COL_W: f32 = 64.;
 
 /// The Name column's index for the column drag (the other columns are 0..11, see `col_widths`).
 const NAME_COL: usize = 11;
@@ -543,6 +547,8 @@ struct ColumnMove(ColKey);
 pub(crate) enum ColKey {
     /// FileSprint: the drawing's revision, read from the file's name (`rf_core::revision`).
     Revision,
+    /// FileSprint: how many pages the document has (`rf_core::pagecount`).
+    Pages,
     Tags,
     Git,
     Sync,
@@ -558,8 +564,9 @@ pub(crate) enum ColKey {
 
 impl ColKey {
     /// The order they always stood in.
-    pub(crate) const DEFAULT: [ColKey; 12] = [
+    pub(crate) const DEFAULT: [ColKey; 13] = [
         ColKey::Revision,
+        ColKey::Pages,
         ColKey::Tags,
         ColKey::Git,
         ColKey::Sync,
@@ -577,6 +584,7 @@ impl ColKey {
     pub(crate) fn name(self) -> &'static str {
         match self {
             ColKey::Revision => "revision",
+            ColKey::Pages => "pages",
             ColKey::Tags => "tags",
             ColKey::Git => "git",
             ColKey::Sync => "sync",
@@ -1055,6 +1063,11 @@ pub struct FolderView {
     cloud_cache: std::cell::Cell<Option<(u64, bool)>>,
     /// FileSprint: a file shown has a revision in its name: the Details list then has its Revision column.
     rev_any: bool,
+    /// FileSprint: a document shown can have its pages counted: the Details list then has its Pages column. The counts are read
+    /// in the background (`count_pages`), once for each state of the list (`pages_for` is the `view_gen` they were asked for).
+    pages_any: bool,
+    pages_for: u64,
+    _pages_task: Option<Task<()>>,
     pub sort: SortSpec,
     /// The columns after `sort.key` in a sort by several (Shift+click on headers, Details). Empty
     /// for the menu's sorts and a plain click. Whoever changes it drops `sorted_cache`: the cache
@@ -1405,6 +1418,9 @@ impl FolderView {
             entries_gen: 0,
             cloud_cache: Default::default(),
             rev_any: false,
+            pages_any: false,
+            pages_for: u64::MAX,
+            _pages_task: None,
             parents: Vec::new(),
             shell_items: Vec::new(),
             shell_kept: std::collections::HashSet::new(),
@@ -3652,25 +3668,23 @@ impl FolderView {
             }
             (self.rows, self.row_of_vi, self.visible) = (rows, row_of_vi, visible);
         }
+        self.pages_any = self.visible.iter().any(|ei| self.entries.get(*ei as usize).is_some_and(|e| !e.is_dir() && rf_core::pagecount::is_counted_ext(&e.ext)));
         self.rev_any = self.visible.iter().any(|ei| self.entries.get(*ei as usize).is_some_and(|e| !e.is_dir() && rf_core::revision::split(&e.name).is_some()));
         // (in the results of a search only: there the revisions of a drawing stand among many others, and the label finds the one
         // to open; in a folder's own list it would only repeat what the names say)
-        self.latest_rev = if matches!(self.location(), Location::Search { .. }) {
-            rf_core::revision::latest(self.visible.iter().filter_map(|&ei| {
+        // (across the folders of the search: the same drawing lies in issued, HISTORY and superseded folders, and the same file
+        // name found twice is two copies of one file; the highest revision, then the copy changed last, is the latest)
+        let (latest, older) = if matches!(self.location(), Location::Search { .. }) {
+            rf_core::revision::latest_in_search(self.visible.iter().filter_map(|&ei| {
                 let e = self.entries.get(ei as usize)?;
-                (!e.is_dir()).then(|| (ei, self.parent_of(ei).map(|p| p.to_string_lossy().into_owned()), e.name.to_string()))
+                (!e.is_dir()).then(|| (ei, e.name.to_string(), e.modified_ms))
             }))
         } else {
-            HashSet::new()
+            (HashSet::new(), HashSet::new())
         };
-        if self.latest_only && !self.latest_rev.is_empty() {
-            // (the older revisions go; folders and files whose names carry no revision stay)
-            let older: HashSet<u32> = self
-                .visible
-                .iter()
-                .copied()
-                .filter(|ei| !self.latest_rev.contains(ei) && self.entries.get(*ei as usize).is_some_and(|e| !e.is_dir() && rf_core::revision::split(&e.name).is_some()))
-                .collect();
+        self.latest_rev = latest;
+        if self.latest_only && !older.is_empty() {
+            // (the older revisions and copies go; folders and files found once stay)
             if self.rows.is_empty() {
                 self.visible.retain(|ei| !older.contains(ei));
             } else {
@@ -6718,6 +6732,43 @@ impl FolderView {
     }
 
     /// Folder containing entry `ei` (differs per entry in search results).
+    /// FileSprint: reads, in the background, the page counts of the documents shown that are not known yet (`crate::pages`),
+    /// a few files at a time, drawing the list again as they arrive. A new state of the list starts it over for what is still
+    /// missing; the counts already read stay.
+    fn count_pages(&mut self, cx: &mut Context<Self>) {
+        let todo: Vec<(PathBuf, u64, i64)> = self
+            .visible
+            .iter()
+            .filter_map(|&ei| {
+                let e = self.entries.get(ei as usize)?;
+                if e.is_dir() || !rf_core::pagecount::is_counted_ext(&e.ext) {
+                    return None;
+                }
+                let path = self.path_of(ei)?;
+                crate::pages::get(&path, e.size, e.modified_ms).is_none().then_some((path, e.size, e.modified_ms))
+            })
+            .collect();
+        if todo.is_empty() {
+            self._pages_task = None;
+            return;
+        }
+        self._pages_task = Some(cx.spawn(async move |this, cx| {
+            for part in todo.chunks(6) {
+                let part = part.to_vec();
+                cx.background_spawn(async move {
+                    for (path, size, changed) in part {
+                        let pages = rf_core::pagecount::count(&path);
+                        crate::pages::put(path, size, changed, pages);
+                    }
+                })
+                .await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
     pub(crate) fn parent_of(&self, ei: u32) -> Option<&std::path::Path> {
         if matches!(self.location(), Location::Shell { .. }) {
             return self.shell_items.get(ei as usize)?.fs_path.as_deref()?.parent();
@@ -7511,7 +7562,7 @@ impl FolderView {
         let date = take(c.git_date && repo, w[9]);
         let author = take(c.git_author && repo, w[8]);
         let hash = take(c.git_hash && repo, w[10]);
-        Cols { modified, created, kind, size, tags, git, sync, revision: self.rev_any, commit: [message, author, date, hash] }
+        Cols { modified, created, kind, size, tags, git, sync, revision: self.rev_any, pages: self.pages_any, commit: [message, author, date, hash] }
     }
 
     /// The Details columns after Name, sideways: how wide they are together, and how much of that the pane shows beside the Name
@@ -7542,7 +7593,7 @@ impl FolderView {
         let vis = self.visible_cols(cx);
         let w = self.col_widths(cx);
         let mut used = 0.;
-        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6]), (vis.revision, REV_COL_W)] {
+        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6]), (vis.revision, REV_COL_W), (vis.pages, PAGES_COL_W)] {
             if on {
                 used += width;
             }
@@ -7640,7 +7691,7 @@ impl FolderView {
         let vis = self.visible_cols(cx);
         let w = self.col_widths(cx);
         let mut used = 0.;
-        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6]), (vis.revision, REV_COL_W)] {
+        for (on, width) in [(vis.modified, w[0]), (vis.created, w[1]), (vis.size, w[3]), (vis.tags, w[4]), (vis.git, w[5]), (vis.sync, w[6]), (vis.revision, REV_COL_W), (vis.pages, PAGES_COL_W)] {
             if on {
                 used += width;
             }
@@ -7796,6 +7847,9 @@ impl FolderView {
                 }
                 if vis.revision {
                     cells.push((ColKey::Revision, self.sortx_header("h-rev", t!("Revizyon"), REV_COL_W, SortKey::Revision, p, cx)));
+                }
+                if vis.pages {
+                    cells.push((ColKey::Pages, plain("h-pages", t!("Sayfa sayısı"), PAGES_COL_W)));
                 }
                 for (i, (id, label)) in [("h-gmsg", t!("Son commit mesajı")), ("h-gauth", t!("Commit yazarı")), ("h-gdate", t!("Commit tarihi")), ("h-ghash", t!("Commit hash"))].into_iter().enumerate() {
                     if vis.commit[i] {
@@ -7962,6 +8016,11 @@ impl FolderView {
     }
 
     fn render_rows(&mut self, range: std::ops::Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        // FileSprint: the page counts of this state of the list are asked for once (they arrive a few files at a time)
+        if self.pages_any && self.pages_for != self.view_gen && matches!(self.view_mode, ViewMode::Details) {
+            self.pages_for = self.view_gen;
+            self.count_pages(cx);
+        }
         let p = Palette::for_window(window);
         // the items a copy or a move is still writing here (a folder copied in shows up before its files are all in)
         let arriving = self.location().path().map(crate::status_center::arriving_names_in).unwrap_or_default();
@@ -7991,6 +8050,7 @@ impl FolderView {
         let row_h = self.row_h();
         let (col_tags, col_git, col_sync) = (vis.tags, vis.git, vis.sync);
         let col_rev = vis.revision;
+        let col_pages = vis.pages;
         // columns for Windows properties: None (and nothing else below runs) when the user has added none
         let prop_ctx = self.props_row_ctx(cx);
         // the marks of a compared split tab (Shift+F2)
@@ -8073,6 +8133,14 @@ impl FolderView {
             let rev_cell = col_rev.then(|| {
                 let text = if e.is_dir() { String::new() } else { rf_core::revision::text(&e.name) };
                 div().w(px(REV_COL_W)).flex_shrink_0().px_2().flex().text_color(p.text_secondary).whitespace_nowrap().overflow_hidden().text_ellipsis().child(Self::held_text(text, cx))
+            });
+            let pages_cell = col_pages.then(|| {
+                let text = if e.is_dir() || !rf_core::pagecount::is_counted_ext(&e.ext) {
+                    String::new()
+                } else {
+                    self.path_of(ei).and_then(|path| crate::pages::get(&path, e.size, e.modified_ms)).flatten().map(|n| n.to_string()).unwrap_or_default()
+                };
+                div().w(px(PAGES_COL_W)).flex_shrink_0().px_2().flex().justify_end().text_color(p.text_secondary).whitespace_nowrap().overflow_hidden().child(Self::held_text(text, cx))
             });
             let git_state = self.git.as_ref().and_then(|g| rf_win::git::state_for_child(g, self.parent_of(ei)?, &e.name));
             let git_cell = col_git.then(|| {
@@ -8365,6 +8433,7 @@ impl FolderView {
                     cells.extend(git_cell.map(|c| (ColKey::Git, c.into_any_element())));
                     cells.extend(sync_cell.map(|c| (ColKey::Sync, c.into_any_element())));
                     cells.extend(rev_cell.map(|c| (ColKey::Revision, c.into_any_element())));
+                    cells.extend(pages_cell.map(|c| (ColKey::Pages, c.into_any_element())));
                     cells.extend(commit_cells);
                     cells.extend(show_date.then(|| (ColKey::Modified, {
                     div()

@@ -3765,7 +3765,7 @@ impl Workspace {
         let pinned_n = self.tabs.iter().filter(|t| t.pinned).count();
         // A pinned tab the user named shows that name beside its icon (issue 1724: the name was set and then never seen), as wide as
         // the name within a limit; an unnamed pinned tab stays the icon alone, as in browsers.
-        let (name_px, name_style) = (rems(0.875).to_pixels(window.rem_size()), window.text_style());
+        let (name_px, name_style) = (rems(if crate::settings::compact_window() { 0.875 } else { 1.0 }).to_pixels(window.rem_size()), window.text_style());
         let pinned_ws: Vec<f32> = self
             .tabs
             .iter()
@@ -3872,7 +3872,14 @@ impl Workspace {
             let lens_tab = tab_lens.is_some();
             let anim = self.tab_anim.as_ref().filter(|(v, _)| *v == tab.left).map(|(_, s)| *s);
             // its height, which a new tab grows to as it opens (it grew to 32 always: a tab of 28 then shrank from the top at the end)
-            let tab_h = if self.tab_lens { 32. } else { 28. };
+            // FileSprint: larger tabs (34 of the row's 40; "Compact window" keeps the small ones its 32 px row has room for)
+            let big_tabs = !crate::settings::compact_window();
+            let tab_h = match (self.tab_lens, big_tabs) {
+                (true, true) => 36.,
+                (true, false) => 32.,
+                (false, true) => 34.,
+                (false, false) => 28.,
+            };
             let el = h_flex()
                     .id(("tab", i))
                     .role(Role::Tab)
@@ -3895,7 +3902,7 @@ impl Workspace {
                     // looked cut off. Over glass the selected tab is the engine's lens, whose shape is drawn standing on the strip.
                     .when(self.tab_lens, |d| d.rounded_t(theme::RADIUS))
                     .when(!self.tab_lens, |d| d.rounded(theme::RADIUS).mb(px(2.)))
-                    .text_sm()
+                    .map(|d| if big_tabs { d.text_base() } else { d.text_sm() })
                     // while the tab moves (tabs open or close beside it, the window is resized) the scene paints the fill itself: the
                     // engine's lens would trail the tab (see glass::LensPhase)
                     .when(active && (tab_lens.is_none() || crate::glass::lens_phase(self.glass_hwnd, crate::glass::SLOT_TAB) != crate::glass::LensPhase::Rest), |d| d.bg(p.tab_active))
@@ -7456,13 +7463,13 @@ const TAB_ANIM_MS: u64 = 200;
 const PLUS_ANIM_MS: u64 = 160;
 /// Dragged files held over a tab this long open it (Explorer uses about the same).
 const DRAG_HOVER_MS: u64 = 500;
-const TAB_MIN_W: f32 = 72.;
+const TAB_MIN_W: f32 = 104.;
 /// A pinned tab: its icon and little else.
 const TAB_PINNED_W: f32 = 36.;
 /// A named pinned tab: its padding, icon and gap beside the name, and the most it may take (issue 1724).
 const TAB_PINNED_NAMED_CHROME_W: f32 = 8. + 14. + 8. + 8.;
-const TAB_PINNED_NAMED_MAX_W: f32 = 160.;
-const TAB_MAX_W: f32 = 220.;
+const TAB_PINNED_NAMED_MAX_W: f32 = 220.;
+const TAB_MAX_W: f32 = 320.;
 /// A tab's width besides its name: the padding, the icon and its gap, the close button and its gap.
 const TAB_CHROME_W: f32 = 12. + 14. + 8. + 8. + 22. + 4. + 2.;
 /// The terminal button and its gap, on a tab that has one.

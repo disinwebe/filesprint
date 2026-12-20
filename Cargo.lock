@@ -7459,6 +7459,7 @@ dependencies = [
  "chardetng",
  "chrono",
  "encoding_rs",
+ "flate2",
  "log",
  "memchr",
  "parking_lot",
@@ -7467,6 +7468,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "zip 9.9.0",
 ]
 
 [[package]]

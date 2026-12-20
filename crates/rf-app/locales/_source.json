@@ -19323,5 +19323,11 @@
   "key": "Klasör konumunu kopyala",
   "tr": "Klasör konumunu kopyala",
   "en": "Copy folder location"
+ },
+ {
+  "id": "e1900499",
+  "key": "Sayfa sayısı",
+  "tr": "Sayfa sayısı",
+  "en": "Pages"
  }
 ]

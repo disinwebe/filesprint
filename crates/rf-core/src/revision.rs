@@ -115,6 +115,44 @@ pub fn latest<I: Copy + Eq + std::hash::Hash>(items: impl IntoIterator<Item = (I
     best.into_values().map(|(_, id)| id).collect()
 }
 
+/// For the results of a search, where the same drawing turns up in many folders (issued copies, HISTORY and superseded
+/// folders): of `items` (an id, the name, when it was last changed), the ids to mark as the latest and the ids of their
+/// older copies. Files are one drawing when their names are the same once the revision is taken off, whatever folder they
+/// lie in, so `SA-1.pdf`, `SA-1.002.pdf` and a second `SA-1.002.pdf` elsewhere are compared with each other. The highest
+/// revision wins (a name without one is below every revision); of equal revisions, the copy changed last. A file is marked
+/// when it won against another file or carries a revision; a name found once and without a revision is left unmarked.
+pub fn latest_in_search<I: Copy + Eq + std::hash::Hash>(
+    items: impl IntoIterator<Item = (I, String, i64)>,
+) -> (std::collections::HashSet<I>, std::collections::HashSet<I>) {
+    // drawing -> (rank, changed, id, how many, has a revision)
+    let mut best: std::collections::HashMap<String, (u64, i64, I, usize, bool)> = std::collections::HashMap::new();
+    let mut all: Vec<(I, String)> = Vec::new();
+    for (id, name, changed) in items {
+        let (drawing, rank, has) = match split(&name) {
+            Some((d, r)) => (d, r, true),
+            None => (name.to_lowercase(), 0, false),
+        };
+        all.push((id, drawing.clone()));
+        let slot = best.entry(drawing).or_insert((rank, changed, id, 0, has));
+        slot.3 += 1;
+        if (rank, changed) > (slot.0, slot.1) {
+            (slot.0, slot.1, slot.2, slot.4) = (rank, changed, id, has);
+        }
+    }
+    let (mut latest, mut older) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+    for (id, drawing) in all {
+        let Some(&(_, _, winner, n, has)) = best.get(&drawing) else { continue };
+        if winner == id {
+            if n > 1 || has {
+                latest.insert(id);
+            }
+        } else {
+            older.insert(id);
+        }
+    }
+    (latest, older)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,5 +230,22 @@ mod tests {
         let mut got: Vec<i32> = latest(items).into_iter().collect();
         got.sort();
         assert_eq!(got, [1, 2, 3, 5, 8]);
+    }
+
+    #[test]
+    fn in_a_search_the_same_drawing_is_compared_across_folders() {
+        let items = vec![
+            (1, "SA-1.001.pdf".to_string(), 50),
+            (2, "SA-1.002.pdf".to_string(), 10),
+            (3, "SA-1.002.pdf".to_string(), 30),
+            (4, "SA-1.pdf".to_string(), 99),
+            (5, "A421181001VA_H & B.dgn".to_string(), 5),
+            (6, "a421181001va_h & b.DGN".to_string(), 7),
+            (7, "notes.txt".to_string(), 1),
+            (8, "PA-7 Rev B.dwg".to_string(), 1),
+        ];
+        let (latest, older) = latest_in_search(items);
+        assert_eq!(latest, [3, 6, 8].into_iter().collect(), "highest revision, then the newest copy; a lone revision too");
+        assert_eq!(older, [1, 2, 4, 5].into_iter().collect());
     }
 }

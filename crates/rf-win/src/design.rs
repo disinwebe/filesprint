@@ -17,10 +17,12 @@ use std::time::SystemTime;
 use image::RgbaImage;
 
 /// Design files whose embedded picture we show (lower case, no dot).
-pub const EXTENSIONS: &[&str] = &["cdr", "cdrt", "ai", "eps", "epsf", "fig", "kra", "ora", "sketch", "xd", "xmind", "pdn", "pip", "pix", "procreate", "dwg"];
+pub const EXTENSIONS: &[&str] = &["cdr", "cdrt", "ai", "eps", "epsf", "fig", "kra", "ora", "sketch", "xd", "xmind", "pdn", "pip", "pix", "procreate", "dwg", "dgn"];
 
 /// DOS EPS: a binary header in front of the PostScript that points to a TIFF or WMF preview.
 const DOS_EPS: [u8; 4] = [0xC5, 0xD0, 0xD3, 0xC6];
+/// An OLE compound file (a MicroStation V8 DGN is one).
+const OLE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 /// Most bytes read for one embedded picture (the largest seen: an 8.4 MB EPS TIFF).
 const ENTRY_MAX: u64 = 48 << 20;
 /// Most pixels decoded for one picture (a Krita canvas can be far bigger: then its preview is used).
@@ -59,6 +61,8 @@ pub fn sniff(ext: &str, head: &[u8]) -> bool {
         "pdn" => head.starts_with(b"PDN"),
         // an AutoCAD drawing: "AC10" and two digits of the version
         "dwg" => head.starts_with(b"AC10"),
+        // a MicroStation V8 design file: an OLE compound file (the older V7 files are not, and carry no picture)
+        "dgn" => head.starts_with(&OLE),
         // up to CorelDRAW X3 a RIFF file ("RIFF", size, "CDR" + version letter)
         "cdr" if head.starts_with(b"RIFF") && head.get(8..11) == Some(b"CDR") => true,
         e if is_design_ext(e) => head.starts_with(b"PK\x03\x04"),
@@ -388,6 +392,19 @@ fn dwg(mut file: File) -> Option<RgbaImage> {
     }
 }
 
+/// A MicroStation V8 design file: the picture MicroStation saves in the file's summary information when it closes the file
+/// (where it is: `rf_core::olethumb`). Not the drawing itself: a capture of the view that was open.
+fn dgn(file: File) -> Option<RgbaImage> {
+    let mut cf = cfb::CompoundFile::open(file).ok()?;
+    let mut s = Vec::new();
+    cf.open_stream("/\u{5}SummaryInformation").ok()?.take(ENTRY_MAX).read_to_end(&mut s).ok()?;
+    let (kind, start, end) = rf_core::olethumb::locate(&s)?;
+    match kind {
+        rf_core::olethumb::Kind::File => decode(&s[start..end]),
+        rf_core::olethumb::Kind::Dib => dib(&s[start..end]),
+    }
+}
+
 fn read_preview(path: &Path) -> Option<RgbaImage> {
     let ext = ext_of(path);
     if !is_design_ext(&ext) {
@@ -399,6 +416,9 @@ fn read_preview(path: &Path) -> Option<RgbaImage> {
     file.seek(SeekFrom::Start(0)).ok()?;
     if ext == "dwg" {
         return if head.starts_with(b"AC10") { dwg(file) } else { None };
+    }
+    if ext == "dgn" {
+        return if head.starts_with(&OLE) { dgn(file) } else { None };
     }
     if head.starts_with(b"PK\x03\x04") {
         return zip_preview(file, &ext);

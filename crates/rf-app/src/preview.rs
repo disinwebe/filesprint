@@ -1147,8 +1147,8 @@ impl Render for Preview {
         // Without the file details under it the picture takes the pane's whole height, as Explorer's preview pane does (asked on the
         // FileSprint Discord: "full half of the screen view would make it work like Windows"); a text or an archive's list below
         // keeps the fixed sizes.
-        let fill = !cx.global::<crate::settings::Settings>().preview_details
-            && !self.text.as_ref().is_some_and(|(tp, _)| *tp == path)
+        // FileSprint: with the details on as well the picture takes the room and the details stand under it, at the bottom
+        let fill = !self.text.as_ref().is_some_and(|(tp, _)| *tp == path)
             && !self.extra.as_ref().is_some_and(|(xp, _)| *xp == path);
         let visual_box: AnyElement = if video_on {
             // our player draws the video here (its own window, kept over this box)

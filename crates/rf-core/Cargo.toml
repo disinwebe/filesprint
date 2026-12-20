@@ -17,4 +17,7 @@ regex.workspace = true
 encoding_rs = "0.8"
 chardetng = "0.1"
 memchr = "2"
+# (pagecount: a PDF's object streams, a Word or PowerPoint file's properties)
+flate2.workspace = true
+zip.workspace = true
 unicode-normalization = "0.1"
