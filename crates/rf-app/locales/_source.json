@@ -19329,5 +19329,53 @@
   "key": "Sayfa sayısı",
   "tr": "Sayfa sayısı",
   "en": "Pages"
+ },
+ {
+  "id": "b733ae17",
+  "key": "Klasörler oluştur",
+  "tr": "Klasörler oluştur",
+  "en": "Create folders"
+ },
+ {
+  "id": "90a19142",
+  "key": "Klasörleri oluştur",
+  "tr": "Klasörleri oluştur",
+  "en": "Create folders"
+ },
+ {
+  "id": "2461cfc3",
+  "key": "Her satıra bir klasör adı",
+  "tr": "Her satıra bir klasör adı",
+  "en": "One folder name on each line"
+ },
+ {
+  "id": "3d32928a",
+  "key": "Her satıra bir klasör adı yazın. Alt klasör için \\ kullanın: Ana\\Alt. Klasörler açık olan klasörde oluşturulur.",
+  "tr": "Her satıra bir klasör adı yazın. Alt klasör için \\ kullanın: Ana\\Alt. Klasörler açık olan klasörde oluşturulur.",
+  "en": "Enter each folder name on a separate line. Use \\ for a subfolder: Main\\Sub. The folders are created in the folder that is open."
+ },
+ {
+  "id": "d851cdf1",
+  "key": "Önce bir klasör açın",
+  "tr": "Önce bir klasör açın",
+  "en": "Open a folder first"
+ },
+ {
+  "id": "af0441ca",
+  "key": "oluşturuldu",
+  "tr": "oluşturuldu",
+  "en": "created"
+ },
+ {
+  "id": "1523c002",
+  "key": "zaten var",
+  "tr": "zaten var",
+  "en": "already there"
+ },
+ {
+  "id": "dd8369cd",
+  "key": "oluşturulamadı",
+  "tr": "oluşturulamadı",
+  "en": "could not be created"
  }
 ]

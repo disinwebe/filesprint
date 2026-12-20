@@ -175,6 +175,11 @@ pub struct Workspace {
     /// FileSprint: the search terms panel under the search box: a list of things to search for at once, one on each line.
     terms: Entity<TextareaState>,
     terms_open: bool,
+    /// FileSprint: the "Create folders" panel: a list of folder names, one on each line, all made in the folder shown.
+    folders: Entity<TextareaState>,
+    folders_open: bool,
+    /// What the last "Create folders" did (so many made, so many already there…), shown in the panel.
+    folders_note: Option<SharedString>,
     /// (dark, system appearance) last pushed to the window frame (see render).
     frame_dark: Option<(bool, WindowAppearance)>,
     /// Background material last applied to the window.
@@ -1197,6 +1202,7 @@ impl Workspace {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Ada ya da *.pdf gibi bir kalıba göre arayın; Enter alt klasörlere de bakar")));
         let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Dosya adı")));
         let terms = cx.new(|cx| TextareaState::new(window, cx).placeholder(t!("Her satıra bir arama terimi")));
+        let folders = cx.new(|cx| TextareaState::new(window, cx).placeholder(t!("Her satıra bir klasör adı")));
 
         let mut subs = Vec::new();
         // Intercept before GPUI dispatches BackspaceBack or the input's delete action.
@@ -1418,6 +1424,9 @@ impl Workspace {
             search_everywhere: false,
             terms,
             terms_open: false,
+            folders,
+            folders_open: false,
+            folders_note: None,
             frame_dark: None,
             applied_backdrop: None,
             backdrop_pref_seen: None,
@@ -3372,6 +3381,7 @@ impl Workspace {
     fn toggle_terms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.terms_open = !self.terms_open;
         if self.terms_open {
+            self.folders_open = false;
             self.search_mode = false;
             let now = match self.active_tab().read(cx).location() {
                 Location::Search { query, .. } => query.clone(),
@@ -3548,6 +3558,206 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.run_terms(window, cx)
+                            })),
+                    ),
+            );
+        Some(deferred(panel).with_priority(2).into_any_element())
+    }
+
+    /// FileSprint: opens (or closes) the "Create folders" panel.
+    fn toggle_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.folders_open = !self.folders_open;
+        if self.folders_open {
+            self.terms_open = false;
+            self.search_mode = false;
+            self.folders_note = None;
+            self.folders.update(cx, |s, cx| s.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    /// Makes every folder of the panel's list in the folder shown (`rf_core::folderlist`): a line is a folder, `A\B` a folder
+    /// inside a folder. Folders already there are left as they are; the panel then says how many were made.
+    fn create_folders(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(base) = self.active_tab().read(cx).location().path().map(Path::to_path_buf).filter(|p| !p.as_os_str().is_empty()) else {
+            self.folders_note = Some(t!("Önce bir klasör açın").into());
+            cx.notify();
+            return;
+        };
+        let (list, bad) = rf_core::folderlist::parse(&self.folders.read(cx).value());
+        if list.is_empty() && bad.is_empty() {
+            return;
+        }
+        let work = cx.background_spawn(async move {
+            let (mut made, mut there, mut failed) = (0usize, 0usize, 0usize);
+            for rel in &list {
+                let dir = base.join(rel);
+                if dir.is_dir() {
+                    there += 1;
+                } else if std::fs::create_dir_all(&dir).is_ok() {
+                    made += 1;
+                } else {
+                    failed += 1;
+                }
+            }
+            (made, there, failed)
+        });
+        let invalid = bad.len();
+        cx.spawn(async move |this, cx| {
+            let (made, there, failed) = work.await;
+            let _ = this.update(cx, |ws, cx| {
+                let mut note = format!("{made} {}", t!("oluşturuldu"));
+                if there > 0 {
+                    note.push_str(&format!("  ·  {there} {}", t!("zaten var")));
+                }
+                if failed > 0 {
+                    note.push_str(&format!("  ·  {failed} {}", t!("oluşturulamadı")));
+                }
+                if invalid > 0 {
+                    note.push_str(&format!("  ·  {invalid} {}", t!("geçersiz ad")));
+                }
+                ws.folders_note = Some(note.into());
+                ws.with_tab(cx, |v, cx| v.refresh(cx));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn load_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let text = cx
+                .background_spawn(async move {
+                    let bytes = std::fs::read(&path).ok().filter(|b| b.len() <= 4 * 1024 * 1024)?;
+                    Some(rf_core::textload::detect_and_decode(&bytes).0)
+                })
+                .await;
+            if let Some(text) = text {
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.folders.update(cx, |s, cx| s.set_value(text, window, cx));
+                    ws.folders_note = None;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn paste_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(clip) = cx.read_from_clipboard().and_then(|c| c.text()) else {
+            return;
+        };
+        let now = self.folders.read(cx).value().to_string();
+        let all = if now.trim().is_empty() { clip } else { format!("{}\n{clip}", now.trim_end()) };
+        self.folders.update(cx, |s, cx| s.set_value(all, window, cx));
+        self.folders_note = None;
+        cx.notify();
+    }
+
+    fn clear_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.folders.update(cx, |s, cx| {
+            s.set_value("", window, cx);
+            s.focus(window, cx);
+        });
+        self.folders_note = None;
+        cx.notify();
+    }
+
+    /// Under its button: the "Create folders" panel (see [`Self::toggle_folders`]).
+    fn render_folders_panel(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.folders_open {
+            return None;
+        }
+        let count = self.folders.read(cx).value().lines().filter(|l| !l.trim().is_empty()).count();
+        let (hover, border, secondary, accent) = (p.hover, p.border, p.text_secondary, p.accent);
+        let tool = |id: &'static str, icon: L, label: SharedString, cx: &mut Context<Self>, f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            h_flex()
+                .id(id)
+                .role(Role::Button)
+                .h(px(28.))
+                .px_2()
+                .gap_1()
+                .items_center()
+                .rounded(theme::RADIUS_SM)
+                .border_1()
+                .border_color(border)
+                .text_xs()
+                .hover(move |s| s.bg(hover))
+                .cursor_pointer()
+                .child(Icon::new(icon).size(px(14.)))
+                .child(label)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    f(this, window, cx)
+                }))
+        };
+        let panel = v_flex()
+            .id("folders-panel")
+            .absolute()
+            .top(px(42.))
+            .left_0()
+            .w(px(460.))
+            .p_3()
+            .gap_2()
+            .rounded(theme::RADIUS)
+            .bg(p.card_bg)
+            .border_1()
+            .border_color(p.border)
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(h_flex().gap_2().items_center().child(Icon::new(L::FolderPlus).size(px(15.)).text_color(accent)).child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Klasörler oluştur"))))
+            .child(div().text_xs().text_color(secondary).child(t!("Her satıra bir klasör adı yazın. Alt klasör için \\ kullanın: Ana\\Alt. Klasörler açık olan klasörde oluşturulur.")))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .flex_wrap()
+                    .child(tool("folders-open", L::FolderOpen, t!("Listeyi aç").into(), cx, Self::load_folders))
+                    .child(tool("folders-paste", L::ClipboardPaste, t!("Yapıştır").into(), cx, Self::paste_folders))
+                    .child(tool("folders-clear", L::Trash, t!("Temizle").into(), cx, Self::clear_folders)),
+            )
+            .child(Textarea::new(&self.folders).h(px(240.)))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().flex_1().text_xs().text_color(secondary).child(match &self.folders_note {
+                        Some(note) => note.clone(),
+                        None => SharedString::from(format!("{count} {}", t!("klasör"))),
+                    }))
+                    .child(tool("folders-close", L::X, t!("Kapat").into(), cx, |this, _, cx| {
+                        this.folders_open = false;
+                        cx.notify();
+                    }))
+                    .child(
+                        h_flex()
+                            .id("folders-run")
+                            .role(Role::Button)
+                            .h(px(28.))
+                            .px_3()
+                            .gap_1()
+                            .items_center()
+                            .rounded(theme::RADIUS_SM)
+                            .bg(accent)
+                            .text_color(gpui_kit::white())
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .cursor_pointer()
+                            .child(Icon::new(L::FolderPlus).size(px(14.)))
+                            .child(t!("Klasörleri oluştur"))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.create_folders(window, cx)
                             })),
                     ),
             );
@@ -5003,6 +5213,8 @@ impl Workspace {
         // keeps showing the path while a search is typed). Each box drops its own list under itself.
         let (suggestions, search_suggestions) = if self.search_mode { (None, self.render_search_history(p, cx)) } else { (self.render_suggestions(p, cx), None) };
         let terms_panel = self.render_terms_panel(p, cx);
+        let folders_panel = self.render_folders_panel(p, cx);
+        let can_make_folders = loc.path().is_some() && !matches!(&loc, Location::Search { .. });
         let can_copy_loc = match &loc {
             Location::Search { root, .. } => !root.as_os_str().is_empty(),
             l => l.path().is_some(),
@@ -5223,6 +5435,21 @@ impl Workspace {
                     cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string()));
                 }
             }))
+            // FileSprint: many folders made at once from a list (the panel drops under the button)
+            .child(
+                div()
+                    .relative()
+                    .flex_shrink_0()
+                    .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                        if this.folders_open && ev.keystroke.key == "escape" {
+                            this.folders_open = false;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
+                    .child(self.nav_button("newfolders", L::FolderPlus, can_make_folders, p, cx, |this, window, cx| this.toggle_folders(window, cx)))
+                    .children(folders_panel),
+            )
             .child(omnibar)
             .child(search_box)
             .child(crate::status_center::render_button(&self.ops, p, cx))
@@ -7874,6 +8101,7 @@ fn tooltip_text(id: &str) -> &'static str {
         "up" => t!("Üst klasör  (Alt+↑)"),
         "refresh" => t!("Yenile  (F5)"),
         "copyloc" => t!("Klasör konumunu kopyala"),
+        "newfolders" => t!("Klasörler oluştur"),
         "settings" => t!("Ayarlar"),
         "hidden" => t!("Gizli öğeleri göster/gizle  (Ctrl+H)"),
         "terminal" => t!("Terminalde aç"),

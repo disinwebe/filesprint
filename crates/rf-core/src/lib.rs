@@ -62,6 +62,7 @@ pub fn read_config(path: &std::path::Path) -> std::io::Result<String> {
 }
 pub mod desktop;
 pub mod dwgthumb;
+pub mod folderlist;
 pub mod olethumb;
 pub mod pagecount;
 pub mod textload;
