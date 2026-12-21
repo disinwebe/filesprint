@@ -1176,7 +1176,7 @@ impl Render for Preview {
             let hp = real.unwrap_or_else(|| path.clone());
             div()
                 .w_full()
-                .map(|d| if fill { d.flex_1().min_h(px(232.)) } else { d.h(px(420.)) })
+                .map(|d| if fill { d.flex_1().min_h(px(120.)) } else { d.h(px(420.)) })
                 .rounded(theme::RADIUS)
                 .bg(p.hover)
                 .child(
@@ -1214,7 +1214,7 @@ impl Render for Preview {
             };
             div()
                 .w_full()
-                .map(|d| if fill { d.flex_1().min_h(px(232.)) } else { d.h(px(232.)) })
+                .map(|d| if fill { d.flex_1().min_h(px(120.)) } else { d.h(px(232.)) })
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1225,8 +1225,24 @@ impl Render for Preview {
         };
         // a text file whose text is shown: no big type icon above it, the text takes the room (issue 800)
         let text_only = !playable && !icons::has_thumbnail(&e) && self.text.as_ref().is_some_and(|(tp, _)| *tp == path);
+        // FileSprint: the picture has the pane and the file's details stand under it, at the pane's bottom. The pane is then two
+        // parts: the picture, which takes every pixel the details leave, and the details (at most about half of the pane,
+        // scrolled when they are longer). A text or an archive's list keeps the one scrolled column.
+        let split = fill && !text_only;
+        let mut picture: Option<AnyElement> = None;
+        if split {
+            picture = Some(visual_box);
+            col = v_flex().id("preview").w_full().flex_shrink_0().max_h(relative(0.5)).gap_3().overflow_y_scroll().track_scroll(&self.scroll);
+        } else if !text_only {
+            col = col.child(visual_box);
+        }
+        let framed = move |body: AnyElement| -> AnyElement {
+            match picture {
+                Some(picture) => v_flex().size_full().p_3().gap_3().overflow_hidden().child(picture).child(body).into_any_element(),
+                None => body,
+            }
+        };
         col = col
-            .when(!text_only, |c| c.child(visual_box))
             .when(playable, |c| c.child(self.render_player_bar(&p, video, cx)))
             .child(
                 div()
@@ -1308,9 +1324,9 @@ impl Render for Preview {
         };
         // (the details can be switched off: Settings, "File details in the preview")
         if !cx.global::<crate::settings::Settings>().preview_details {
-            return self.with_scrollbar(col.into_any_element());
+            return self.with_scrollbar(framed(col.into_any_element()));
         }
-        self.with_scrollbar(col.child(div().w_full().h(px(1.)).bg(p.divider)).child(props).children(hash_section).into_any_element())
+        self.with_scrollbar(framed(col.child(div().w_full().h(px(1.)).bg(p.divider)).child(props).children(hash_section).into_any_element()))
     }
 }
 

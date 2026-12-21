@@ -5190,6 +5190,35 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// FileSprint: the "Create folders" button, with a picture of its own (`brand::folder_maker_image`) in place of a symbol.
+    fn folder_maker_button(&self, enabled: bool, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let id = "newfolders";
+        let picture: AnyElement = match crate::brand::folder_maker_image() {
+            Some(image) => div().when(!enabled, |d| d.opacity(0.4)).child(img(image).size(px(22.))).into_any_element(),
+            None => Icon::new(L::FolderPlus).size(px(16.)).into_any_element(),
+        };
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(accessible_name(tooltip_text(id)))
+            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tooltip_text(id)).build(w, cx))
+            .size(px(32.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme::RADIUS_SM)
+            .text_color(if enabled { p.text } else { p.text_tertiary })
+            .when(self.folders_open, |d| d.bg(p.hover))
+            .when(enabled, |d| {
+                d.hover(|s| s.bg(p.hover))
+                    .active(|s| s.bg(p.pressed))
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_folders(window, cx)))
+            })
+            .child(picture)
+            .into_any_element()
+    }
+
     /// Navigation row: back / forward / up / refresh, the Omnibar (one box for path, search and
     /// commands, like Files) and the Status Center button.
     fn render_toolbar(&mut self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -5447,7 +5476,7 @@ impl Workspace {
                             cx.notify();
                         }
                     }))
-                    .child(self.nav_button("newfolders", L::FolderPlus, can_make_folders, p, cx, |this, window, cx| this.toggle_folders(window, cx)))
+                    .child(self.folder_maker_button(can_make_folders, p, cx))
                     .children(folders_panel),
             )
             .child(omnibar)

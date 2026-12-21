@@ -43,8 +43,19 @@ pub fn wordmark_nested(x: f32, y: f32, height: f32, ink: &str) -> String {
 
 /// The wordmark drawn `height_px` pixels tall (device pixels), "rusty" in `ink`, ready for GPUI: BGRA, straight alpha.
 pub fn wordmark_image(height_px: u32, ink: &str) -> Option<Arc<RenderImage>> {
+    svg_image(&WORDMARK.replace(WORDMARK_INK, ink), height_px)
+}
+
+/// FileSprint: the picture of the "Create folders" button (`assets/folder-maker.svg`: folders in a stack and a plus, in the
+/// logo's colours), drawn once, large enough for a 400 % screen.
+pub fn folder_maker_image() -> Option<Arc<RenderImage>> {
+    static IMAGE: std::sync::OnceLock<Option<Arc<RenderImage>>> = std::sync::OnceLock::new();
+    IMAGE.get_or_init(|| svg_image(include_str!("../assets/folder-maker.svg"), 96)).clone()
+}
+
+/// An SVG drawn `height_px` pixels tall (device pixels), ready for GPUI: BGRA, straight alpha.
+fn svg_image(svg: &str, height_px: u32) -> Option<Arc<RenderImage>> {
     use resvg::{tiny_skia, usvg};
-    let svg = WORDMARK.replace(WORDMARK_INK, ink);
     let tree = usvg::Tree::from_data(svg.as_bytes(), &usvg::Options::default()).ok()?;
     let size = tree.size();
     let scale = height_px.max(1) as f32 / size.height();
