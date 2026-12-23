@@ -2706,8 +2706,8 @@ impl Settings {
             IconThemePref::Windows | IconThemePref::Legacy => 0,
         }, Ordering::Relaxed);
         *ICON_PACK.get_or_init(|| parking_lot::RwLock::new(String::new())).write() = self.icon_theme_pack.clone();
-        // An explicit FILESPRINT_RENDERER env var wins (debugging).
-        if std::env::var_os("FILESPRINT_RENDERER").is_none() {
+        // An explicit renderer env var wins (debugging). The UI library reads it under this name, so this is the name checked.
+        if std::env::var_os("RUSTYFILES_RENDERER").is_none() {
             gpui_windows::hybrid::set_mode(renderer_mode(self.renderer, crate::background::DOCK_PROCESS.load(Ordering::Relaxed)));
         }
     }

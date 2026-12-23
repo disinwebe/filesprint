@@ -109,7 +109,8 @@ pub fn set_min_size(hwnd: isize, size: Option<(u16, u16)>) {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::UI::WindowsAndMessaging::{RemovePropW, SetPropW};
     let h = HWND(hwnd as *mut _);
-    let name = windows::core::w!("filesprint.MinSize");
+    // (the name is the UI library's, which reads it under the name of the project it was made for: it must stay as it is)
+    let name = windows::core::w!("rustyfiles.MinSize");
     unsafe {
         match size {
             Some((w, hh)) => {
