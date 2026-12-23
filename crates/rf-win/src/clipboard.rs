@@ -118,6 +118,44 @@ fn shell_id_list(paths: &[PathBuf]) -> Option<Vec<u8>> {
     unsafe fn bytes_of(pidl: *const ITEMIDLIST) -> Vec<u8> {
         unsafe { std::slice::from_raw_parts(pidl as *const u8, ILGetSize(Some(pidl)) as usize).to_vec() }
     }
+    // CIDA: the count of items, then the offsets of the parent and of each item, then the lists
+    fn array(parts: &[Vec<u8>]) -> Vec<u8> {
+        let n = parts.len() as u32 - 1;
+        let mut out = Vec::new();
+        out.extend_from_slice(&n.to_le_bytes());
+        let mut at = 4 + 4 * (n + 1);
+        for part in parts {
+            out.extend_from_slice(&at.to_le_bytes());
+            at += part.len() as u32;
+        }
+        for part in parts {
+            out.extend_from_slice(part);
+        }
+        out
+    }
+    // FileSprint: the folder is named to the shell once and each item by its name inside it, as a drag out of our windows does
+    // (`dnd::data_object`). A whole path longer than 260 characters cannot be named to the shell, and then the clipboard carried
+    // the plain paths only, which File Explorer does not paste when they are that long: its Paste did nothing.
+    let by_folder = || -> Option<Vec<u8>> {
+        use windows::Win32::UI::Shell::{IShellFolder, SHGetDesktopFolder};
+        let folder = crate::dnd::parse(&parent).ok()?;
+        let shell_folder: IShellFolder = unsafe { SHGetDesktopFolder().and_then(|d| d.BindToObject(folder.0, None)) }.ok()?;
+        let mut parts = vec![unsafe { bytes_of(folder.0) }];
+        for p in paths {
+            let w: Vec<u16> = p.file_name()?.to_string_lossy().encode_utf16().chain(Some(0)).collect();
+            let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
+            unsafe { shell_folder.ParseDisplayName(HWND::default(), None, PCWSTR(w.as_ptr()), None, &mut child, std::ptr::null_mut()) }.ok()?;
+            if child.is_null() {
+                return None;
+            }
+            parts.push(unsafe { bytes_of(child) });
+            unsafe { ILFree(Some(child)) };
+        }
+        Some(array(&parts))
+    };
+    if let Some(cida) = by_folder() {
+        return Some(cida);
+    }
     unsafe {
         let mut folder: *mut ITEMIDLIST = std::ptr::null_mut();
         let first = wide(&paths[0]);
@@ -151,20 +189,7 @@ fn shell_id_list(paths: &[PathBuf]) -> Option<Vec<u8>> {
         if !ok {
             return None;
         }
-        // CIDA: the count of items, then the offsets of the parent and of each item, then the lists
-        let n = paths.len() as u32;
-        let head = 4 + 4 * (n + 1);
-        let mut out = Vec::new();
-        out.extend_from_slice(&n.to_le_bytes());
-        let mut at = head;
-        for part in &parts {
-            out.extend_from_slice(&at.to_le_bytes());
-            at += part.len() as u32;
-        }
-        for part in &parts {
-            out.extend_from_slice(part);
-        }
-        Some(out)
+        Some(array(&parts))
     }
 }
 
@@ -297,16 +322,29 @@ pub fn get_files(owner: HWND) -> anyhow::Result<Option<(Vec<PathBuf>, Transfer)>
     }
     let _g = open(owner)?;
     unsafe {
-        let h = GetClipboardData(CF_HDROP.0 as u32)?;
-        let hdrop = HDROP(h.0);
-        let n = DragQueryFileW(hdrop, u32::MAX, None);
-        let mut out = Vec::with_capacity(n as usize);
-        for i in 0..n {
-            let len = DragQueryFileW(hdrop, i, None) as usize;
-            let mut buf = vec![0u16; len + 1];
-            DragQueryFileW(hdrop, i, Some(&mut buf));
-            out.push(PathBuf::from(String::from_utf16_lossy(&buf[..len])));
-        }
+        let out = match GetClipboardData(CF_HDROP.0 as u32) {
+            Ok(h) => {
+                let hdrop = HDROP(h.0);
+                let n = DragQueryFileW(hdrop, u32::MAX, None);
+                let mut out = Vec::with_capacity(n as usize);
+                for i in 0..n {
+                    let len = DragQueryFileW(hdrop, i, None) as usize;
+                    let mut buf = vec![0u16; len + 1];
+                    DragQueryFileW(hdrop, i, Some(&mut buf));
+                    out.push(PathBuf::from(String::from_utf16_lossy(&buf[..len])));
+                }
+                out
+            }
+            // FileSprint: File Explorer lists the paths but cannot give them when one is longer than 260 characters (the paste then
+            // did nothing: "paste: The operation completed successfully" in the log). Its item list is asked instead.
+            Err(e) => {
+                let out = clipboard_id_list_paths();
+                if out.is_empty() {
+                    return Err(e.into());
+                }
+                out
+            }
+        };
         let fmt = RegisterClipboardFormatW(w!("Preferred DropEffect"));
         let mut kind = Transfer::Copy;
         if let Ok(he) = GetClipboardData(fmt) {
@@ -322,6 +360,55 @@ pub fn get_files(owner: HWND) -> anyhow::Result<Option<(Vec<PathBuf>, Transfer)>
             }
         }
         Ok(Some((out, kind)))
+    }
+}
+
+/// FileSprint: the files of a "Shell IDList Array" (`rf_core::cida`), the item list File Explorer puts beside the paths when it
+/// copies or drags: each item's path, asked of the shell. Empty when the block is no such list or one of its items is not a file
+/// or folder on a disk (an item inside a ZIP folder, a phone's file): such a list is left to the reader of virtual files.
+pub(crate) fn id_list_paths(cida: &[u8]) -> Vec<PathBuf> {
+    use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+    use windows::Win32::UI::Shell::{ILCombine, ILFree, IShellItem, SHCreateItemFromIDList, SIGDN_FILESYSPATH};
+    let Some(offsets) = rf_core::cida::offsets(cida) else { return Vec::new() };
+    let mut out = Vec::with_capacity(offsets.len() - 1);
+    unsafe {
+        let folder = cida.as_ptr().add(offsets[0]) as *const ITEMIDLIST;
+        for &at in &offsets[1..] {
+            let full = ILCombine(Some(folder), Some(cida.as_ptr().add(at) as *const ITEMIDLIST));
+            if full.is_null() {
+                return Vec::new();
+            }
+            let path = SHCreateItemFromIDList::<IShellItem>(full).ok().and_then(|item| {
+                let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+                let text = p.to_string().ok();
+                windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+                text.map(PathBuf::from)
+            });
+            ILFree(Some(full));
+            match path {
+                // (really there: a name the shell makes up for something that is no file must not be pasted as one)
+                Some(p) if std::fs::symlink_metadata(&p).is_ok() => out.push(p),
+                _ => return Vec::new(),
+            }
+        }
+    }
+    out
+}
+
+/// [`id_list_paths`] of the clipboard, which is open.
+unsafe fn clipboard_id_list_paths() -> Vec<PathBuf> {
+    unsafe {
+        let fmt = RegisterClipboardFormatW(w!("Shell IDList Array"));
+        let Ok(h) = GetClipboardData(fmt) else { return Vec::new() };
+        let hg = HGLOBAL(h.0);
+        let len = GlobalSize(hg);
+        let p = GlobalLock(hg) as *const u8;
+        if p.is_null() {
+            return Vec::new();
+        }
+        let bytes = std::slice::from_raw_parts(p, len).to_vec();
+        let _ = GlobalUnlock(hg);
+        id_list_paths(&bytes)
     }
 }
 

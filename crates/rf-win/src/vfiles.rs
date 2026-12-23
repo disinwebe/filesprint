@@ -608,7 +608,24 @@ pub fn drag_paths(data: *mut c_void, fetch: bool) -> Option<Vec<PathBuf>> {
     use windows::core::Interface;
     // SAFETY: the drop target hands over its data object for the length of the call
     let data = unsafe { IDataObject::from_raw_borrowed(&data) }?;
+    // FileSprint: files of File Explorer whose paths it could not give (one longer than 260 characters: the drop target's own
+    // reading of the paths failed, which is why this reader is asked): their paths from the drag's item list. Real files, so the
+    // drop goes on as any drop of files; nothing is written.
+    if let Some(paths) = id_list_drag_paths(data) {
+        return Some(paths);
+    }
     drag_paths_under(data, fetch, &drops_root())
+}
+
+/// The paths of a drag's "Shell IDList Array" (`crate::clipboard::id_list_paths`), when it has one and all its items are files.
+fn id_list_drag_paths(data: &IDataObject) -> Option<Vec<PathBuf>> {
+    let format = unsafe { RegisterClipboardFormatW(w!("Shell IDList Array")) } as u16;
+    let list = ask(data, format, -1, TYMED_HGLOBAL.0 as u32).ok()?;
+    if list.0.tymed != TYMED_HGLOBAL.0 as u32 {
+        return None;
+    }
+    let paths = crate::clipboard::id_list_paths(&unsafe { global_bytes(list.0.u.hGlobal, None) });
+    (!paths.is_empty()).then_some(paths)
 }
 
 #[cfg(test)]
