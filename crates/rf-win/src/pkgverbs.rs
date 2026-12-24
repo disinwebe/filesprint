@@ -542,7 +542,26 @@ pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
 /// program's command says itself whether it is for them (its state: a file of another program's folder is not shown its
 /// commands). On the shell STA; like [`for_items`], it is the menu [`invoke`] then runs from.
 pub fn for_cloud_items(items: &[PathBuf]) -> Vec<Shown> {
-    show(declared().into_iter().filter(|d| d.types.iter().any(|t| t == CLOUD)).collect(), items)
+    let mut wanted: Vec<Declared> = declared().into_iter().filter(|d| d.types.iter().any(|t| t == CLOUD)).collect();
+    // OneDrive installed for every user of the PC (in Program Files) has no package to read: its commands are classes of its
+    // shell extension (FileSyncShell64.dll: `ODContextMenuCommand00`..`14` and `ShareHandlerContextMenuCommand`, by the class ids
+    // the extension itself carries). WHY: on such a PC neither Windows' menu nor any package had OneDrive's "Share", "View online"
+    // or "Version history" for FileSprint (measured on OneDrive 26.228: the menu's rows in the log, the class names in the DLL).
+    for clsid in onedrive_commands() {
+        if !wanted.iter().any(|d| d.clsid == clsid) {
+            wanted.push(Declared { clsid, types: vec![CLOUD.to_string()], package_full: "OneDrive".to_string(), package_root: PathBuf::new() });
+        }
+    }
+    show(wanted, items)
+}
+
+/// The class ids of OneDrive's own menu commands: fifteen for the items of its folders, then its share window's.
+fn onedrive_commands() -> Vec<GUID> {
+    let mut out: Vec<GUID> = (0u128..15)
+        .map(|n| GUID::from_u128(0x5250e46f_bb09_d602_5891_f476dc89b700 + n + (n / 10) * 6))
+        .collect();
+    out.push(GUID::from_u128(0x20894375_46ae_46e2_bafd_cb38975cdce6));
+    out
 }
 
 /// How many commands of cloud programs the packages of this account declare (for the log).
