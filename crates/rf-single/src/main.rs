@@ -30,8 +30,18 @@ fn main() -> ExitCode {
     let stamp = stamp();
     let current = std::fs::read_to_string(&stamp_file).ok();
     if current.as_deref() != Some(stamp.as_str()) || !exe.exists() {
-        // (an older FileSprint still running from the folder: its programs cannot be written over, so that one is used this time)
-        if !in_use(&app.join("current").join("filesprint.exe")) {
+        // An older FileSprint still running from the folder (it stays in the notification area when its window is closed): its
+        // programs cannot be written over. WHY: this start then went to that old copy without a word, so a newer FileSprint.exe
+        // showed nothing new until the old one was ended by hand. Now it is asked about and ended here.
+        let program = app.join("current").join("filesprint.exe");
+        let mut busy = in_use(&program);
+        if busy
+            && ask("An older FileSprint is still running (it stays in the notification area).\n\nClose it and update to this version now?\n\nFile copies it is doing right now would be stopped.")
+        {
+            close_running();
+            busy = in_use(&program);
+        }
+        if !busy {
             match unpack(&home) {
                 Ok(()) => {
                     let _ = std::fs::write(&stamp_file, &stamp);
@@ -40,7 +50,7 @@ fn main() -> ExitCode {
                     say(&format!("FileSprint could not unpack its programs into\n{}\n\n{e}", home.display()));
                     return ExitCode::FAILURE;
                 }
-                Err(_) => {}
+                Err(e) => say(&format!("FileSprint could not be updated, the older version is started.\n\n{e}")),
             }
         }
     }
@@ -87,6 +97,64 @@ fn unpack(home: &Path) -> Result<(), Box<dyn std::error::Error>> {
         std::io::copy(&mut entry, &mut out)?;
     }
     Ok(())
+}
+
+/// The programs of the unpacked folder, which a running FileSprint holds open.
+const PROGRAMS: [&str; 5] = ["filesprint.exe", "directlook.exe", "filesprint-shellguard.exe", "filesprint-elevated.exe", "FileSprint.exe"];
+
+/// Ends the running FileSprint: asked to close first, as closing its windows would, then stopped if it is still there.
+#[cfg(windows)]
+fn close_running() {
+    use std::os::windows::process::CommandExt;
+    // (this program is a FileSprint.exe too: it is left out by its process number)
+    let me = format!("PID ne {}", std::process::id());
+    let kill = |force: bool| {
+        let mut c = std::process::Command::new("taskkill");
+        if force {
+            c.arg("/F");
+        }
+        for name in PROGRAMS {
+            c.args(["/IM", name]);
+        }
+        // CREATE_NO_WINDOW: no console flashes up
+        let _ = c.args(["/FI", me.as_str()]).creation_flags(0x0800_0000).output();
+    };
+    let Some(program) = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("FileSprint-standalone").join(FOLDER).join("current").join("filesprint.exe")) else { return };
+    let gone = |tenths: u32| {
+        for _ in 0..tenths {
+            if !in_use(&program) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        !in_use(&program)
+    };
+    kill(false);
+    if !gone(30) {
+        kill(true);
+        let _ = gone(50);
+    }
+}
+
+#[cfg(not(windows))]
+fn close_running() {}
+
+#[cfg(windows)]
+fn ask(text: &str) -> bool {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBoxW(owner: *mut core::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+    }
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (text, caption) = (wide(text), wide("FileSprint"));
+    // (MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND; IDYES)
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x4 | 0x20 | 0x1_0000) == 6 }
+}
+
+#[cfg(not(windows))]
+fn ask(text: &str) -> bool {
+    eprintln!("{text}");
+    false
 }
 
 #[cfg(windows)]
