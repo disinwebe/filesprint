@@ -739,13 +739,27 @@ pub fn invoke_labelled(owner: HWND, target: &ShellTarget, labels: &[&str], not_v
         ShellTarget::One(p) => vec![p.clone()],
         _ => return Ok(false),
     };
+    // (a cloud program's own commands first: OneDrive declares "Share", "View online" and "Version history" for the items of its
+    // folders in its package, and Windows puts them into File Explorer's menus only)
+    let cloud = crate::pkgverbs::for_cloud_items(&paths);
+    if let Some(id) = find_packaged(&cloud, labels) {
+        return crate::pkgverbs::invoke(id).map(|_| true);
+    }
     let packaged = crate::pkgverbs::for_items(&paths, false);
     match find_packaged(&packaged, labels) {
         Some(id) => crate::pkgverbs::invoke(id).map(|_| true),
         None => {
-            let mut new_menu = Vec::new();
+            let (mut cloud_rows, mut new_menu) = (Vec::new(), Vec::new());
+            packaged_rows(&cloud, 0, &mut cloud_rows);
             packaged_rows(&packaged, 0, &mut new_menu);
-            log::warn!("no command named {labels:?} for {}. Windows' menu has: {}. The packaged programs' commands: {}", paths[0].display(), seen.join(" | "), new_menu.join(" | "));
+            log::warn!(
+                "no command named {labels:?} for {}. Windows' menu has: {}. The packaged programs' commands: {}. Cloud programs' commands ({} declared): {}",
+                paths[0].display(),
+                seen.join(" | "),
+                new_menu.join(" | "),
+                crate::pkgverbs::cloud_declared(),
+                cloud_rows.join(" | ")
+            );
             Ok(false)
         }
     }

@@ -33,6 +33,9 @@ use windows::core::{GUID, PCWSTR};
 
 const PACKAGES: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 
+/// The kind of item given to a cloud program's commands (see [`parse_manifest`]).
+pub const CLOUD: &str = "CloudFiles";
+
 /// One command an app declared: its class, the kinds of items it is for, and the package it came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declared {
@@ -76,9 +79,22 @@ fn tag_name(tag: &str) -> (&str, bool) {
 
 /// The commands of a manifest's `windows.fileExplorerContextMenus` extensions, one per class (a class declared for several item
 /// kinds is one command with all of them).
+///
+/// FileSprint: also the commands of a cloud program's `windows.cloudFiles` extension (`CloudFilesContextMenus`: OneDrive's
+/// "Share", "View online", "Version history"). They are for the items of that program's own folders and name no kind of item,
+/// so each is given the kind [`CLOUD`], which no ordinary menu asks for ([`applies`] never says yes to it): they are listed
+/// only by [`for_cloud_items`].
+///
+/// ```xml
+/// <desktop3:Extension Category="windows.cloudFiles">
+///   <desktop3:CloudFiles>
+///     <desktop3:CloudFilesContextMenus>
+///       <desktop3:Verb Id="Command1" Clsid="165cd069-d9c8-42b4-8e37-b6971afa4494" />
+/// ```
 pub fn parse_manifest(xml: &str) -> Vec<Declared> {
     let mut out: Vec<Declared> = Vec::new();
     let mut in_menus = false;
+    let mut in_cloud_menus = false;
     let mut item_type: Option<String> = None;
     let mut rest = xml;
     while let Some(start) = rest.find('<') {
@@ -90,7 +106,17 @@ pub fn parse_manifest(xml: &str) -> Vec<Declared> {
             ("Extension", false) if attr(tag, "Category") == Some("windows.fileExplorerContextMenus") => in_menus = true,
             ("Extension", true) => {
                 in_menus = false;
+                in_cloud_menus = false;
                 item_type = None;
+            }
+            ("CloudFilesContextMenus", false) => in_cloud_menus = true,
+            ("CloudFilesContextMenus", true) => in_cloud_menus = false,
+            ("Verb", false) if in_cloud_menus => {
+                let Some(id) = attr(tag, "Clsid") else { continue };
+                let Ok(clsid) = GUID::try_from(id.trim_matches(|c| c == '{' || c == '}')) else { continue };
+                if !out.iter().any(|d| d.clsid == clsid) {
+                    out.push(Declared { clsid, types: vec![CLOUD.to_string()], package_full: String::new(), package_root: PathBuf::new() });
+                }
             }
             ("ItemType", false) if in_menus => item_type = attr(tag, "Type").map(str::to_string),
             ("ItemType", true) => item_type = None,
@@ -188,7 +214,7 @@ fn read_packages() -> Vec<Declared> {
             .ok()
             .or_else(|| crate::dock::iconload::package_path(&full).and_then(|p| std::fs::read_to_string(p.join("AppxManifest.xml")).ok()));
         let Some(xml) = manifest else { continue };
-        if !xml.contains("windows.fileExplorerContextMenus") {
+        if !xml.contains("windows.fileExplorerContextMenus") && !xml.contains("CloudFilesContextMenus") {
             continue;
         }
         for mut d in parse_manifest(&xml) {
@@ -509,6 +535,22 @@ pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
         .into_iter()
         .filter(|d| applies(&d.types, items, background) && !is_terminal_here(&d.clsid) && !blocked.contains(&d.clsid))
         .collect();
+    show(wanted, items)
+}
+
+/// FileSprint: the commands cloud programs declare for the items of their folders (see [`parse_manifest`]), for `items`. Each
+/// program's command says itself whether it is for them (its state: a file of another program's folder is not shown its
+/// commands). On the shell STA; like [`for_items`], it is the menu [`invoke`] then runs from.
+pub fn for_cloud_items(items: &[PathBuf]) -> Vec<Shown> {
+    show(declared().into_iter().filter(|d| d.types.iter().any(|t| t == CLOUD)).collect(), items)
+}
+
+/// How many commands of cloud programs the packages of this account declare (for the log).
+pub fn cloud_declared() -> usize {
+    declared().iter().filter(|d| d.types.iter().any(|t| t == CLOUD)).count()
+}
+
+fn show(wanted: Vec<Declared>, items: &[PathBuf]) -> Vec<Shown> {
     let mut keep = Vec::new();
     let mut out = Vec::new();
     if !wanted.is_empty() && let Ok(array) = item_array(items) {
@@ -516,6 +558,8 @@ pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
             let made: windows::core::Result<IExplorerCommand> = unsafe { CoCreateInstance(&d.clsid, None, CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER) };
             match made {
                 Ok(cmd) => out.extend(shown(&cmd, &array, &d.package_full, &d.package_root, &mut keep, 0)),
+                // (a cloud program's command that cannot be made is why "Share with OneDrive" finds nothing: said in the log)
+                Err(e) if d.types.iter().any(|t| t == CLOUD) => log::warn!("cloud menu command {:?} of {}: {e}", d.clsid, d.package_full),
                 Err(e) => log::debug!("packaged menu command {:?}: {e}", d.clsid),
             }
         }
