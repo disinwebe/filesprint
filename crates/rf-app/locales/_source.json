@@ -19377,5 +19377,17 @@
   "key": "oluşturulamadı",
   "tr": "oluşturulamadı",
   "en": "could not be created"
+ },
+ {
+  "id": "ffb6325d",
+  "key": "Her zaman bu cihazda tut",
+  "tr": "Her zaman bu cihazda tut",
+  "en": "Always keep on this device"
+ },
+ {
+  "id": "9b2ecd59",
+  "key": "Alan boşalt",
+  "tr": "Alan boşalt",
+  "en": "Free up space"
  }
 ]

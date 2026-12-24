@@ -551,6 +551,12 @@ impl FolderView {
             let d = target_dir.clone();
             v.push(Item::action(t!("Klasörü düzleştir"), icon(L::FolderTree), act(me, move |v, w, cx| v.flatten_folder(d.clone(), w, cx))));
         }
+        // FileSprint: a cloud folder's two commands (OneDrive and the other Files On-Demand folders), as File Explorer's menu has
+        // them. They used to come only with Windows' own items, and on some PCs they did not come at all.
+        if !items.is_empty() && !in_archive && self.in_cloud_folder() {
+            v.push(Item::action(t!("Her zaman bu cihazda tut"), icon(L::CircleCheck), act(me, |v, _, cx| v.set_cloud_pin(true, cx))));
+            v.push(Item::action(t!("Alan boşalt"), icon(L::Cloud), act(me, |v, _, cx| v.set_cloud_pin(false, cx))));
+        }
         // type-specific actions (Files: rotate, set as background, install font, run as administrator)
         let type_from = v.len();
         if !items.is_empty() && items.iter().all(|p| rf_win::rotate::can_rotate(p) && crate::archive_view::split(p).is_none()) {

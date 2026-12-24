@@ -6769,6 +6769,34 @@ impl FolderView {
         }));
     }
 
+    /// FileSprint: is this a folder of a cloud program (OneDrive and the like)? Told as the Status column is: one of its items is
+    /// online only, kept on this device, or carries the Cloud Files tag.
+    pub(crate) fn in_cloud_folder(&self) -> bool {
+        const PINNED: u32 = 0x80000;
+        self.location().path().is_some() && self.entries.iter().any(|e| e.is_cloud_placeholder() || e.cloud || e.attrs & PINNED != 0)
+    }
+
+    /// "Always keep on this device" (`keep`) or "Free up space" for the selected items of a cloud folder (`rf_win::cloudpin`), in
+    /// the background; the list is read again when it is done, for the Status column.
+    pub(crate) fn set_cloud_pin(&mut self, keep: bool, cx: &mut Context<Self>) {
+        let paths = self.selection_paths();
+        if paths.is_empty() {
+            return;
+        }
+        let work = cx.background_spawn(async move {
+            for p in &paths {
+                if let Err(e) = rf_win::cloudpin::set(p, keep) {
+                    log::warn!("cloud pin {}: {e}", p.display());
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            work.await;
+            let _ = this.update(cx, |v, cx| v.refresh(cx));
+        })
+        .detach();
+    }
+
     pub(crate) fn parent_of(&self, ei: u32) -> Option<&std::path::Path> {
         if matches!(self.location(), Location::Shell { .. }) {
             return self.shell_items.get(ei as usize)?.fs_path.as_deref()?.parent();

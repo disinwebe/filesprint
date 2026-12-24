@@ -118,6 +118,8 @@ pub const EN: &[(&str, &str)] = &[
     ("oluşturuldu", "created"),
     ("zaten var", "already there"),
     ("oluşturulamadı", "could not be created"),
+    ("Her zaman bu cihazda tut", "Always keep on this device"),
+    ("Alan boşalt", "Free up space"),
     ("Listeyi aç", "Open list"),
     ("Listeyi kaydet", "Save list"),
     ("terim", "terms"),
