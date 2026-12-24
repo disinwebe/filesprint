@@ -668,6 +668,66 @@ pub fn invoke_verb(owner: HWND, target: &ShellTarget, verb: &str, screen: (i32, 
     }
 }
 
+/// FileSprint: runs the command of `target`'s Windows menu that is named one of `labels` ("Share", "View online": the commands a
+/// sync program such as OneDrive adds, which have no verb to ask for them by), without showing a menu. A row whose verb is one of
+/// `not_verbs` is not it (Windows' own "Share" beside OneDrive's). `Ok(false)` when the menu has no such row. Call on the shell
+/// STA thread.
+///
+/// The menu is asked for WITHOUT `CMF_ASYNCVERBSTATE`, so that the commands programs register for Windows 11's new menu are in it
+/// too (see `build_ex`); when it still has no such row, the packaged programs' commands are looked through (`pkgverbs`).
+pub fn invoke_labelled(owner: HWND, target: &ShellTarget, labels: &[&str], not_verbs: &[&str], screen: (i32, i32)) -> anyhow::Result<bool> {
+    fn find<'a>(items: &'a [ShellItem], labels: &[&str], not_verbs: &[&str]) -> Option<&'a ShellItem> {
+        for it in items {
+            if it.id != 0 && it.enabled && !it.separator && rf_core::cloudpin::label_is(&it.label, labels) && !not_verbs.iter().any(|v| v.eq_ignore_ascii_case(&it.verb)) {
+                return Some(it);
+            }
+            if let Some(found) = find(&it.children, labels, not_verbs) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    fn find_packaged(items: &[crate::pkgverbs::Shown], labels: &[&str]) -> Option<usize> {
+        for it in items {
+            if it.sub.is_empty() && it.enabled && rf_core::cloudpin::label_is(&it.title, labels) {
+                return Some(it.id);
+            }
+            if let Some(found) = find_packaged(&it.sub, labels) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let (cm, _, _site) = context_menu_for(owner, target)?;
+    let dir = working_dir(target);
+    let classic = unsafe {
+        let hmenu = CreatePopupMenu()?;
+        let _ = cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, CMF_NORMAL | CMF_EXPLORE);
+        let cm3: Option<IContextMenu3> = cm.cast().ok();
+        let cm2: Option<IContextMenu2> = cm.cast().ok();
+        init_submenu(cm3.as_ref(), cm2.as_ref(), hmenu, 0);
+        let items = read_menu(&cm, cm3.as_ref(), cm2.as_ref(), hmenu, 0, None);
+        let r = match find(&items, labels, not_verbs) {
+            Some(it) => invoke_offset(owner, &cm, dir.as_deref(), &[], it.id - 1, screen).map(|_| true),
+            None => Ok(false),
+        };
+        let _ = DestroyMenu(hmenu);
+        crate::extpin::pin_loaded();
+        r
+    };
+    if !matches!(classic, Ok(false)) {
+        return classic;
+    }
+    let paths: Vec<PathBuf> = match target {
+        ShellTarget::One(p) => vec![p.clone()],
+        _ => return Ok(false),
+    };
+    match find_packaged(&crate::pkgverbs::for_items(&paths, false), labels) {
+        Some(id) => crate::pkgverbs::invoke(id).map(|_| true),
+        None => Ok(false),
+    }
+}
+
 /// Runs the default command of `target`'s shell menu (what a double click on it does), for all its items at once: File Explorer
 /// hands a selection to the program this way, and a player that keeps one copy running gets every file of it (issue 1363). Call on
 /// the shell STA thread.

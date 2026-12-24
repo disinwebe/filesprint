@@ -18,6 +18,14 @@ pub fn attrs(now: u32, keep: bool) -> u32 {
     if next == 0 { NORMAL } else { next }
 }
 
+/// Is `label` (a row of a Windows menu as it is written there: "&Share", "Share…", "View online") one of `wanted`? The mark of
+/// its access key, the dots of "opens a window" and the letters' case are not part of a command's name.
+pub fn label_is(label: &str, wanted: &[&str]) -> bool {
+    let plain = |t: &str| t.replace('&', "").trim().trim_end_matches("...").trim_end_matches('\u{2026}').trim().to_lowercase();
+    let label = plain(label);
+    !label.is_empty() && wanted.iter().any(|w| plain(w) == label)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -34,5 +42,15 @@ mod tests {
         assert_eq!(freed & (PINNED | UNPINNED), UNPINNED);
         assert_eq!(attrs(0x10, true), PINNED, "a folder");
         assert_eq!(attrs(NORMAL, false), UNPINNED);
+    }
+
+    #[test]
+    fn a_menu_rows_name_without_its_marks() {
+        assert!(label_is("&Share", &["Share"]));
+        assert!(label_is("Share\u{2026}", &["share"]));
+        assert!(label_is("  View online ", &["Share", "View online"]));
+        assert!(label_is("Version history...", &["Version history"]));
+        assert!(!label_is("Share with Skype", &["Share"]));
+        assert!(!label_is("", &["Share"]) && !label_is("&", &[""]));
     }
 }

@@ -19389,5 +19389,23 @@
   "key": "Alan boşalt",
   "tr": "Alan boşalt",
   "en": "Free up space"
+ },
+ {
+  "id": "9d948eb8",
+  "key": "OneDrive ile paylaş",
+  "tr": "OneDrive ile paylaş",
+  "en": "Share with OneDrive"
+ },
+ {
+  "id": "50c42ae7",
+  "key": "Çevrimiçi görüntüle",
+  "tr": "Çevrimiçi görüntüle",
+  "en": "View online"
+ },
+ {
+  "id": "8dfe076e",
+  "key": "Sürüm geçmişi",
+  "tr": "Sürüm geçmişi",
+  "en": "Version history"
  }
 ]

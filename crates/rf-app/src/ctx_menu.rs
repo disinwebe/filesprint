@@ -556,6 +556,26 @@ impl FolderView {
         if !items.is_empty() && !in_archive && self.in_cloud_folder() {
             v.push(Item::action(t!("Her zaman bu cihazda tut"), icon(L::CircleCheck), act(me, |v, _, cx| v.set_cloud_pin(true, cx))));
             v.push(Item::action(t!("Alan boşalt"), icon(L::Cloud), act(me, |v, _, cx| v.set_cloud_pin(false, cx))));
+            // The sync program's own commands for one item (OneDrive's share window, the file on the web, its versions). They have no
+            // verb to ask for them by, so each is found in Windows' menu by its name (as Windows writes it, in the languages listed)
+            // and run from there.
+            if items.len() == 1 {
+                let cloud = |title: &'static str, symbol: L, labels: &'static [&'static str]| {
+                    let p = items[0].clone();
+                    Item::action(title, icon(symbol), move |_: &mut Window, _: &mut App| {
+                        let p = p.clone();
+                        let at = cursor();
+                        rf_win::sta::run(move |owner| match rf_win::ctxmenu::invoke_labelled(owner, &ShellTarget::One(p), labels, &["windows.modernshare", "windows.share"], at) {
+                            Ok(true) => {}
+                            Ok(false) => log::warn!("cloud command {labels:?}: Windows' menu has no such command for this item"),
+                            Err(e) => log::warn!("cloud command {labels:?}: {e:#}"),
+                        });
+                    })
+                };
+                v.push(cloud(t!("OneDrive ile paylaş"), L::Share2, &["Share", "Paylaş", "Teilen", "Partager", "Compartir", "Condividi", "Compartilhar", "Partilhar", "Delen", "مشاركة"]));
+                v.push(cloud(t!("Çevrimiçi görüntüle"), L::Globe, &["View online", "Çevrimiçi görüntüle", "Online anzeigen", "Afficher en ligne", "Ver en línea", "عرض عبر الإنترنت"]));
+                v.push(cloud(t!("Sürüm geçmişi"), L::Clock, &["Version history", "Sürüm geçmişi", "Versionsverlauf", "Historique des versions", "Historial de versiones", "محفوظات الإصدارات"]));
+            }
         }
         // type-specific actions (Files: rotate, set as background, install font, run as administrator)
         let type_from = v.len();
