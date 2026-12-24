@@ -560,21 +560,38 @@ impl FolderView {
             // verb to ask for them by, so each is found in Windows' menu by its name (as Windows writes it, in the languages listed)
             // and run from there.
             if items.len() == 1 {
-                let cloud = |title: &'static str, symbol: L, labels: &'static [&'static str]| {
+                // (`or_share`: when the program's command is not there, Windows' own share window opens, which for a cloud file has
+                // the program's sharing in it)
+                let cloud = |title: &'static str, symbol: L, or_share: bool, labels: &'static [&'static str]| {
                     let p = items[0].clone();
-                    Item::action(title, icon(symbol), move |_: &mut Window, _: &mut App| {
-                        let p = p.clone();
+                    Item::action(title, icon(symbol), move |window: &mut Window, cx: &mut App| {
+                        let (p, target) = (p.clone(), p.clone());
                         let at = cursor();
-                        rf_win::sta::run(move |owner| match rf_win::ctxmenu::invoke_labelled(owner, &ShellTarget::One(p), labels, &["windows.modernshare", "windows.share"], at) {
-                            Ok(true) => {}
-                            Ok(false) => log::warn!("cloud command {labels:?}: Windows' menu has no such command for this item"),
-                            Err(e) => log::warn!("cloud command {labels:?}: {e:#}"),
+                        let hwnd = crate::look::window::hwnd_of(window);
+                        let (tx, rx) = oneshot::channel();
+                        rf_win::sta::run(move |owner| {
+                            let found = match rf_win::ctxmenu::invoke_labelled(owner, &ShellTarget::One(target), labels, &["windows.modernshare", "windows.share"], at) {
+                                Ok(found) => found,
+                                Err(e) => {
+                                    log::warn!("cloud command {labels:?}: {e:#}");
+                                    false
+                                }
+                            };
+                            let _ = tx.send(found);
                         });
+                        if or_share {
+                            cx.spawn(async move |cx| {
+                                if rx.await == Ok(false) {
+                                    let _ = cx.update(|cx| crate::share::open(hwnd, vec![p], cx));
+                                }
+                            })
+                            .detach();
+                        }
                     })
                 };
-                v.push(cloud(t!("OneDrive ile paylaş"), L::Share2, &["Share", "Paylaş", "Teilen", "Partager", "Compartir", "Condividi", "Compartilhar", "Partilhar", "Delen", "مشاركة"]));
-                v.push(cloud(t!("Çevrimiçi görüntüle"), L::Globe, &["View online", "Çevrimiçi görüntüle", "Online anzeigen", "Afficher en ligne", "Ver en línea", "عرض عبر الإنترنت"]));
-                v.push(cloud(t!("Sürüm geçmişi"), L::Clock, &["Version history", "Sürüm geçmişi", "Versionsverlauf", "Historique des versions", "Historial de versiones", "محفوظات الإصدارات"]));
+                v.push(cloud(t!("OneDrive ile paylaş"), L::Share2, true, &["Share", "Paylaş", "Teilen", "Partager", "Compartir", "Condividi", "Compartilhar", "Partilhar", "Delen", "مشاركة"]));
+                v.push(cloud(t!("Çevrimiçi görüntüle"), L::Globe, false, &["View online", "Çevrimiçi görüntüle", "Online anzeigen", "Afficher en ligne", "Ver en línea", "عرض عبر الإنترنت"]));
+                v.push(cloud(t!("Sürüm geçmişi"), L::Clock, false, &["Version history", "Sürüm geçmişi", "Versionsverlauf", "Historique des versions", "Historial de versiones", "محفوظات الإصدارات"]));
             }
         }
         // type-specific actions (Files: rotate, set as background, install font, run as administrator)

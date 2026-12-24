@@ -698,18 +698,35 @@ pub fn invoke_labelled(owner: HWND, target: &ShellTarget, labels: &[&str], not_v
         }
         None
     }
+    // (for the log, when the command is not found: every row there is, so that what the program calls it can be read there)
+    fn rows(items: &[ShellItem], depth: usize, out: &mut Vec<String>) {
+        for it in items.iter().filter(|it| !it.separator) {
+            out.push(format!("{}{:?} verb={:?}{}", "> ".repeat(depth), it.label, it.verb, if it.enabled { "" } else { " (off)" }));
+            rows(&it.children, depth + 1, out);
+        }
+    }
+    fn packaged_rows(items: &[crate::pkgverbs::Shown], depth: usize, out: &mut Vec<String>) {
+        for it in items {
+            out.push(format!("{}{:?}{}", "> ".repeat(depth), it.title, if it.enabled { "" } else { " (off)" }));
+            packaged_rows(&it.sub, depth + 1, out);
+        }
+    }
     let (cm, _, _site) = context_menu_for(owner, target)?;
     let dir = working_dir(target);
+    let mut seen: Vec<String> = Vec::new();
     let classic = unsafe {
         let hmenu = CreatePopupMenu()?;
-        let _ = cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, CMF_NORMAL | CMF_EXPLORE);
+        let _ = cm.QueryContextMenu(hmenu, 0, 1, 0x7FFF, CMF_NORMAL | CMF_EXPLORE | CMF_EXTENDEDVERBS);
         let cm3: Option<IContextMenu3> = cm.cast().ok();
         let cm2: Option<IContextMenu2> = cm.cast().ok();
         init_submenu(cm3.as_ref(), cm2.as_ref(), hmenu, 0);
         let items = read_menu(&cm, cm3.as_ref(), cm2.as_ref(), hmenu, 0, None);
         let r = match find(&items, labels, not_verbs) {
             Some(it) => invoke_offset(owner, &cm, dir.as_deref(), &[], it.id - 1, screen).map(|_| true),
-            None => Ok(false),
+            None => {
+                rows(&items, 0, &mut seen);
+                Ok(false)
+            }
         };
         let _ = DestroyMenu(hmenu);
         crate::extpin::pin_loaded();
@@ -722,9 +739,15 @@ pub fn invoke_labelled(owner: HWND, target: &ShellTarget, labels: &[&str], not_v
         ShellTarget::One(p) => vec![p.clone()],
         _ => return Ok(false),
     };
-    match find_packaged(&crate::pkgverbs::for_items(&paths, false), labels) {
+    let packaged = crate::pkgverbs::for_items(&paths, false);
+    match find_packaged(&packaged, labels) {
         Some(id) => crate::pkgverbs::invoke(id).map(|_| true),
-        None => Ok(false),
+        None => {
+            let mut new_menu = Vec::new();
+            packaged_rows(&packaged, 0, &mut new_menu);
+            log::warn!("no command named {labels:?} for {}. Windows' menu has: {}. The packaged programs' commands: {}", paths[0].display(), seen.join(" | "), new_menu.join(" | "));
+            Ok(false)
+        }
     }
 }
 
