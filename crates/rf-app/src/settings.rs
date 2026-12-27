@@ -896,6 +896,9 @@ pub struct Settings {
     pub sidebar_windows_icons: bool,
     /// The command bar's pictures in the accent colour, as Files draws them (issue 413). Off.
     pub toolbar_accent_icons: bool,
+    /// FileSprint: the toolbar's and the navigation row's pictures each in the colour of their kind of action
+    /// (`rf_core::iconlook::tint`): blue to move about, green to make, red to delete. On.
+    pub toolbar_color_icons: bool,
     /// Windows File Explorer's pictures in the context menus without the rest of its look (issue 407). Off.
     pub menu_windows_icons: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1792,6 +1795,7 @@ impl Default for Settings {
             toolbar_windows_icons: false,
             sidebar_windows_icons: false,
             toolbar_accent_icons: false,
+            toolbar_color_icons: true,
             menu_windows_icons: false,
             toolbar_extra: Vec::new(),
             toolbar_commands: Vec::new(),

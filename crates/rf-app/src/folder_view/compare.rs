@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::assets::IconName as L;
 use gpui_kit::component::Icon;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rf_core::Location;
 use rf_core::panecompare::{self, ContentCheck, ContentChecks, Item, Mark, Marks};
@@ -167,36 +168,58 @@ pub(crate) fn badge(mark: Mark, vi: usize) -> Stateful<Div> {
         .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(words).build(w, cx))
 }
 
-/// The marks' counts for the status bar: one icon and number per kind of mark that is there; "the folders are the same" when none
-/// is.
+/// A mark's name in a word or two, for the legend.
+fn short(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Unique => t!("Yalnızca burada"),
+        Mark::Newer => t!("Daha yeni"),
+        Mark::Older => t!("Daha eski"),
+        Mark::Differs => t!("Boyutu farklı"),
+        Mark::KindDiffers => t!("Dosya / klasör"),
+        Mark::ContentDiffers => t!("İçeriği farklı"),
+    }
+}
+
+/// FileSprint: the comparison's legend for the status bar: every mark's symbol with its name and how many items of this pane
+/// carry it, so that the symbols beside the names can be read without pointing at each. A mark no item carries is there too,
+/// faded: the legend says what the symbols mean, not only what was found. The longer wording is the tooltip's. "The folders are
+/// the same" leads when no item is marked.
 pub(crate) fn summary_chips(s: &panecompare::Summary, p: &Palette) -> Vec<AnyElement> {
+    let mut out: Vec<AnyElement> = Vec::new();
     if s.total() == 0 {
-        return vec![
+        out.push(
             gpui_kit::component::h_flex()
                 .gap_1()
                 .items_center()
                 .child(Icon::new(L::CircleCheck).size(px(12.)).text_color(rgb(0x30D158)))
                 .child(t!("Klasörler aynı"))
                 .into_any_element(),
-        ];
+        );
     }
-    [(Mark::Unique, s.unique), (Mark::Newer, s.newer), (Mark::Older, s.older), (Mark::Differs, s.differs)]
-        .into_iter()
-        .filter(|(_, n)| *n > 0)
-        .map(|(mark, n)| {
-            let (icon, color, words) = look(mark);
-            let words = if mark == Mark::Differs { t!("Farklı") } else { words };
-            gpui_kit::component::h_flex()
-                .id(("cmp-sum", mark as usize))
-                .gap_0p5()
-                .items_center()
-                .text_color(p.text_secondary)
-                .child(Icon::new(icon).size(px(12.)).text_color(color))
-                .child(n.to_string())
-                .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(words).build(w, cx))
-                .into_any_element()
-        })
-        .collect()
+    let rows = [
+        (Mark::Unique, s.unique),
+        (Mark::Newer, s.newer),
+        (Mark::Older, s.older),
+        (Mark::Differs, s.size_differs()),
+        (Mark::ContentDiffers, s.content_differs),
+        (Mark::KindDiffers, s.kind_differs),
+    ];
+    out.extend(rows.into_iter().map(|(mark, n)| {
+        let (icon, color, words) = look(mark);
+        gpui_kit::component::h_flex()
+            .id(("cmp-sum", mark as usize))
+            .flex_shrink_0()
+            .gap_1()
+            .items_center()
+            .whitespace_nowrap()
+            .text_color(if n > 0 { p.text } else { p.text_tertiary })
+            .child(Icon::new(icon).size(px(13.)).text_color(if n > 0 { color } else { color.opacity(0.55) }))
+            .child(short(mark))
+            .when(n > 0, |d| d.child(div().font_weight(FontWeight::SEMIBOLD).child(n.to_string())))
+            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(words).build(w, cx))
+            .into_any_element()
+    }));
+    out
 }
 
 impl FolderView {

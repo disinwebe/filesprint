@@ -65,6 +65,7 @@ pub mod dwgthumb;
 pub mod cida;
 pub mod cloudpin;
 pub mod folderlist;
+pub mod iconlook;
 pub mod olethumb;
 pub mod pagecount;
 pub mod textload;

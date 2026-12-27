@@ -19407,5 +19407,59 @@
   "key": "Sürüm geçmişi",
   "tr": "Sürüm geçmişi",
   "en": "Version history"
+ },
+ {
+  "id": "0fa4864b",
+  "key": "Yalnızca burada",
+  "tr": "Yalnızca burada",
+  "en": "Only here"
+ },
+ {
+  "id": "442d99bc",
+  "key": "Daha yeni",
+  "tr": "Daha yeni",
+  "en": "Newer"
+ },
+ {
+  "id": "2a31649e",
+  "key": "Boyutu farklı",
+  "tr": "Boyutu farklı",
+  "en": "Size differs"
+ },
+ {
+  "id": "5eef7792",
+  "key": "Dosya / klasör",
+  "tr": "Dosya / klasör",
+  "en": "File vs folder"
+ },
+ {
+  "id": "cc805efc",
+  "key": "İçeriği farklı",
+  "tr": "İçeriği farklı",
+  "en": "Contents differ"
+ },
+ {
+  "id": "a60ffa8f",
+  "key": "İçerikleri karşılaştır",
+  "tr": "İçerikleri karşılaştır",
+  "en": "Compare contents"
+ },
+ {
+  "id": "e0a7f0fc",
+  "key": "Aynı boyut ve tarihteki dosyaların içeriğini karşılaştır",
+  "tr": "Aynı boyut ve tarihteki dosyaların içeriğini karşılaştır",
+  "en": "Compare what is inside the files that have the same size and date"
+ },
+ {
+  "id": "1f2fc8de",
+  "key": "Renkli simgeler",
+  "tr": "Renkli simgeler",
+  "en": "Coloured icons"
+ },
+ {
+  "id": "fb1ffcc6",
+  "key": "Araç çubuğunun ve gezinme düğmelerinin simgeleri işlevine göre renklenir: gezinme mavi, yeni yeşil, silme kırmızı",
+  "tr": "Araç çubuğunun ve gezinme düğmelerinin simgeleri işlevine göre renklenir: gezinme mavi, yeni yeşil, silme kırmızı",
+  "en": "The toolbar's and the navigation buttons' icons take the colour of what they do: blue to move about, green for new, red to delete"
  }
 ]

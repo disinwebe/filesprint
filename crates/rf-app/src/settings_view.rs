@@ -3634,6 +3634,14 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 Some(t!("Araç çubuğunun simgeleri Windows'un vurgu renginde, Files'taki gibi")),
                 switch("tb-accent-icons", &pp, accent_icons, move |_, cx| settings::update(cx, |s| s.toolbar_accent_icons = !accent_icons)),
             ));
+            // FileSprint: each picture in the colour of its kind of action
+            let color_icons = s.toolbar_color_icons;
+            rows.push(sub(
+                &pp,
+                t!("Renkli simgeler"),
+                Some(t!("Araç çubuğunun ve gezinme düğmelerinin simgeleri işlevine göre renklenir: gezinme mavi, yeni yeşil, silme kırmızı")),
+                switch("tb-color-icons", &pp, color_icons, move |_, cx| settings::update(cx, |s| s.toolbar_color_icons = !color_icons)),
+            ));
             // the left group in its order, lines included
             for (i, name) in bar_order.iter().enumerate() {
                 // where the right side begins: what is under it stands at the right of the bar (issue 405)

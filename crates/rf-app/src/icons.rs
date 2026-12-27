@@ -45,6 +45,24 @@ pub fn windows_theme_glyph(glyph: char, size: Pixels) -> AnyElement {
         .into_any_element()
 }
 
+/// FileSprint: the colour a toolbar or navigation button's picture is drawn in: the accent colour when the pictures are all in
+/// it (`accent_icons`), else the colour of the picture's kind of action when they are coloured (`colour`), else none (the
+/// text's colour). A button that cannot be pressed keeps its faded colour.
+pub fn tint(icon: L, accent_icons: bool, colour: bool, enabled: bool, accent: gpui_kit::Hsla) -> Option<gpui_kit::Hsla> {
+    if !enabled {
+        return None;
+    }
+    if accent_icons {
+        return Some(accent);
+    }
+    if !colour {
+        return None;
+    }
+    let path = icon.path();
+    let name = path.strip_prefix("icons/")?.strip_suffix(".svg")?;
+    rf_core::iconlook::tint(name).map(|c| gpui_kit::rgb(c).into())
+}
+
 pub fn windows_theme_icon_glyph(icon: L) -> Option<char> {
     let path = icon.path();
     let name = path.strip_prefix("icons/")?.strip_suffix(".svg")?;

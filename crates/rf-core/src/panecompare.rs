@@ -82,9 +82,17 @@ pub struct Summary {
     pub newer: usize,
     pub older: usize,
     pub differs: usize,
+    /// Of `differs`: a file against a folder, and same size and time with other contents (the rest differ in size).
+    pub kind_differs: usize,
+    pub content_differs: usize,
 }
 
 impl Summary {
+    /// Of `differs`: the files whose size is another.
+    pub fn size_differs(&self) -> usize {
+        self.differs - self.kind_differs - self.content_differs
+    }
+
     pub fn total(&self) -> usize {
         self.unique + self.newer + self.older + self.differs
     }
@@ -142,7 +150,14 @@ impl Marks {
             Mark::Unique => self.summary.unique += 1,
             Mark::Newer => self.summary.newer += 1,
             Mark::Older => self.summary.older += 1,
-            Mark::Differs | Mark::KindDiffers | Mark::ContentDiffers => self.summary.differs += 1,
+            Mark::Differs | Mark::KindDiffers | Mark::ContentDiffers => {
+                self.summary.differs += 1;
+                match mark {
+                    Mark::KindDiffers => self.summary.kind_differs += 1,
+                    Mark::ContentDiffers => self.summary.content_differs += 1,
+                    _ => {}
+                }
+            }
         }
         self.by_key.insert(key, mark);
     }
