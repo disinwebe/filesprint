@@ -899,6 +899,8 @@ pub struct Settings {
     /// FileSprint: the toolbar's and the navigation row's pictures each in the colour of their kind of action
     /// (`rf_core::iconlook::tint`): blue to move about, green to make, red to delete. On.
     pub toolbar_color_icons: bool,
+    /// FileSprint: the card look: icons on tinted tiles, drives in groups with three-step usage bars.
+    pub card_look: bool,
     /// Windows File Explorer's pictures in the context menus without the rest of its look (issue 407). Off.
     pub menu_windows_icons: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1796,6 +1798,7 @@ impl Default for Settings {
             sidebar_windows_icons: false,
             toolbar_accent_icons: false,
             toolbar_color_icons: true,
+            card_look: true,
             menu_windows_icons: false,
             toolbar_extra: Vec::new(),
             toolbar_commands: Vec::new(),

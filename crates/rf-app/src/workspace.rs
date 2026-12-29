@@ -5171,6 +5171,7 @@ impl Workspace {
         let windows_nav_icon = None;
         // FileSprint: the picture in the colour of its kind of action (Settings > Appearance > Toolbar buttons)
         let tint = crate::icons::tint(icon, false, cx.global::<crate::settings::Settings>().toolbar_color_icons, enabled, p.accent);
+        let card_tiles = cx.global::<crate::settings::Settings>().card_look;
         div()
             .id(id)
             .role(Role::Button)
@@ -5188,7 +5189,7 @@ impl Workspace {
                     .active(|s| s.bg(p.pressed))
                     .on_click(cx.listener(move |this, _, window, cx| f(this, window, cx)))
             })
-            .child(div().flex().when_some(tint, |d, c| d.text_color(c)).child(windows_nav_icon.unwrap_or_else(|| Icon::new(icon).size(px(16.)).into_any_element())))
+            .child(div().flex().when_some(tint, |d, c| crate::icons::tile(d, c, card_tiles)).child(windows_nav_icon.unwrap_or_else(|| Icon::new(icon).size(px(16.)).into_any_element())))
             .into_any_element()
     }
 
@@ -5590,6 +5591,7 @@ impl Workspace {
         // (the pictures in the accent colour, as Files has them: issue 413)
         let accent_icons = cx.global::<crate::settings::Settings>().toolbar_accent_icons;
         let color_icons = cx.global::<crate::settings::Settings>().toolbar_color_icons;
+        let card_tiles = cx.global::<crate::settings::Settings>().card_look;
         // only while the folder is shown in groups (issue 181)
         let (has_groups, all_folded) = (tab.has_groups(), tab.all_groups_folded());
 
@@ -5614,7 +5616,7 @@ impl Workspace {
                         .active(|s| s.bg(p.pressed))
                         .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
                 })
-                .when(look.icon(), |d| d.child(div().flex().when_some(crate::icons::tint(icon, accent_icons, color_icons, enabled, p.accent), |d, c| d.text_color(c)).child(toolbar_icon(icon))))
+                .when(look.icon(), |d| d.child(div().flex().when_some(crate::icons::tint(icon, accent_icons, color_icons, enabled, p.accent), |d, c| crate::icons::tile(d, c, card_tiles)).child(toolbar_icon(icon))))
                 .children(word.map(|w| div().whitespace_nowrap().child(w)))
         };
         let hidden_shown = self.active_tab().read(cx).filter.show_hidden;
@@ -5644,7 +5646,7 @@ impl Workspace {
                 .text_sm()
                 .text_color(if enabled { p.text } else { p.text_tertiary })
                 .when(!popups_open, |d| d.tooltip(move |w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t(tip)).build(w, cx), cx)))
-                .when(look.icon(), |d| d.child(div().flex().when_some(crate::icons::tint(icon, accent_icons, color_icons, enabled, p.accent), |d, c| d.text_color(c)).child(toolbar_icon(icon))))
+                .when(look.icon(), |d| d.child(div().flex().when_some(crate::icons::tint(icon, accent_icons, color_icons, enabled, p.accent), |d, c| crate::icons::tile(d, c, card_tiles)).child(toolbar_icon(icon))))
                 .children(label.map(|l| div().whitespace_nowrap().child(l)))
                 // (Explorer's "See more" has no arrow, issue 229; nor with Windows' pictures in the other look, issue 403)
                 .when(!(windows_icons && id == "cb-more"), |d| d.child(div().text_color(p.text_secondary).child(toolbar_icon(L::ChevronDown))))
@@ -5957,7 +5959,7 @@ impl Workspace {
                     .when(!filter_on, |d| d.hover(|s| s.bg(p.hover)))
                     .when(can_filter, |d| d.on_click(cx.listener(|this, _, window, cx| this.toggle_filter_bar(window, cx))))
                     .when(!can_filter, |d| d.text_color(p.text_tertiary))
-                    .child(div().flex().when_some(crate::icons::tint(L::ListFilter, accent_icons, color_icons, true, p.accent), |d, c| d.text_color(c)).child(toolbar_icon(L::ListFilter)))
+                    .child(div().flex().when_some(crate::icons::tint(L::ListFilter, accent_icons, color_icons, true, p.accent), |d, c| crate::icons::tile(d, c, card_tiles)).child(toolbar_icon(L::ListFilter)))
                         .into_any_element()}),
                         "sort" => (!windows_theme && on("sort")).then(|| drop("cb-sort", L::ArrowUpDown, None, "Sırala ve gruplandır", can_organize, look("sort"), cx, |_, _| crate::ctx_menu::BarMenu::Sort).into_any_element()),
                         "view" => (!windows_theme && on("view")).then(|| {
@@ -5979,7 +5981,7 @@ impl Workspace {
                     .tooltip(|w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(t!("Önizleme bölmesi  (Alt+P)")).build(w, cx), cx))
                     .when(preview_open, |d| d.bg(p.selection).text_color(p.accent))
                     .when(!preview_open, |d| d.hover(|s| s.bg(p.hover)))
-                    .child(div().flex().when_some(crate::icons::tint(L::PanelRight, accent_icons, color_icons, true, p.accent), |d, c| d.text_color(c)).child(toolbar_icon(L::PanelRight)))
+                    .child(div().flex().when_some(crate::icons::tint(L::PanelRight, accent_icons, color_icons, true, p.accent), |d, c| crate::icons::tile(d, c, card_tiles)).child(toolbar_icon(L::PanelRight)))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.toggle_preview(cx);
                     }))
@@ -6004,6 +6006,7 @@ impl Workspace {
         let windows_icons = windows_theme || cx.global::<crate::settings::Settings>().toolbar_windows_icons;
         let accent_icons = cx.global::<crate::settings::Settings>().toolbar_accent_icons;
         let color_icons = cx.global::<crate::settings::Settings>().toolbar_color_icons;
+        let card_tiles = cx.global::<crate::settings::Settings>().card_look;
         let toolbar_icon = |icon: L| {
             #[cfg(target_os = "windows")]
             if windows_icons {
@@ -6034,7 +6037,7 @@ impl Workspace {
                 .text_color(if enabled { p.text } else { p.text_tertiary })
                 .tooltip(move |w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t_tip(tip)).build(w, cx), cx))
                 .when(enabled, |d| d.hover(|s| s.bg(p.hover)).active(|s| s.bg(p.pressed)))
-                .child(div().flex().when_some(crate::icons::tint(icon, accent_icons, color_icons, enabled, p.accent), |d, c| d.text_color(c)).child(toolbar_icon(icon)))
+                .child(div().flex().when_some(crate::icons::tint(icon, accent_icons, color_icons, enabled, p.accent), |d, c| crate::icons::tile(d, c, card_tiles)).child(toolbar_icon(icon)))
                 .child(div().whitespace_nowrap().child(word))
         };
 

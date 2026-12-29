@@ -282,3 +282,9 @@ pub fn type_label_of(dir: bool, ext: &str) -> String {
         ext => format!("{} {}", ext.to_uppercase(), t!("Dosyası")),
     }
 }
+
+/// FileSprint: the card look's tile behind a coloured picture: a soft rounded square in the picture's own colour.
+pub fn tile(d: gpui_kit::Div, c: gpui_kit::Hsla, on: bool) -> gpui_kit::Div {
+    let d = d.text_color(c);
+    if on { d.bg(c.opacity(0.14)).rounded(gpui_kit::px(7.)).p(gpui_kit::px(4.)) } else { d }
+}

@@ -9047,6 +9047,15 @@ impl FolderView {
                 .hover(|s| s.bg(p.tile_hover))
         };
         let section = |title: &'static str| div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(title);
+        // FileSprint: the card look (icons on tinted tiles, drives in groups, three-step usage bars)
+        let card_look = cx.global::<crate::settings::Settings>().card_look && !windows_file_explorer_theme;
+        let tiled = move |icon: AnyElement, c: Hsla| -> AnyElement {
+            if card_look {
+                div().size(px(40.)).flex_shrink_0().flex().items_center().justify_center().rounded(px(9.)).bg(c.opacity(0.14)).child(icon).into_any_element()
+            } else {
+                icon
+            }
+        };
         let freedesktop = matches!(crate::settings::icon_theme(), crate::settings::IconThemePref::Freedesktop);
         let pack = crate::settings::icon_theme_pack();
         // All pack work is queued on the image cache; the first paint uses the Lucide fallback.
@@ -9116,7 +9125,8 @@ impl FolderView {
             let picture = item_icon(cx, &f.path, &names, Category::Folder, "", true, 28.);
             pinned_grid = pinned_grid.child(
                 card(("pin", i).into())
-                    .child(home_icon(picture.or(shell_icon), f.icon, 28., (!windows_file_explorer_theme).then_some(p.accent)))
+                    .when(card_look, |d| d.flex_row().items_center().gap_3())
+                    .child(tiled(home_icon(picture.or(shell_icon), f.icon, if card_look { 22. } else { 28. }, (!windows_file_explorer_theme).then_some(p.accent)), p.accent))
                     .child(div().text_sm().child(labels[i].clone()))
                     .when(picked(&path), |d| d.bg(p.selection).border_color(p.accent))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| this.home_tile_click(path.clone(), ev, cx)))
@@ -9133,7 +9143,7 @@ impl FolderView {
         }
 
         // (the cards of each group: with the groups off they are all in the first)
-        let split_drives = cx.global::<crate::settings::Settings>().home_split_drives;
+        let split_drives = cx.global::<crate::settings::Settings>().home_split_drives || card_look;
         let mut drive_cards: [Vec<AnyElement>; 3] = Default::default();
         for (i, d) in drives.into_iter().enumerate() {
             let slot = if !split_drives {
@@ -9155,7 +9165,17 @@ impl FolderView {
                 None
             };
             let frac = d.used_fraction();
-            let bar_color = if frac > 0.9 { p.danger } else { p.accent };
+            // (the card look: amber from 85 % full, red above 95 %, and the drive's picture in the bar's colour)
+            let bar_color: Hsla = if !card_look {
+                if frac > 0.9 { p.danger } else { p.accent }
+            } else if frac > 0.95 {
+                p.danger
+            } else if frac >= 0.85 {
+                gpui_kit::rgb(0xD97706).into()
+            } else {
+                p.accent
+            };
+            let low_space = card_look && d.total > 0 && frac > 0.95;
             let menu_root = root.clone();
             drive_cards[slot].push(
                 card(("drive", i).into())
@@ -9164,7 +9184,10 @@ impl FolderView {
                         h_flex()
                             .gap_3()
                             .items_center()
-                            .child(home_icon(pack_icon(cx, places::drive_icon_names(d.kind), 28.).or(shell_icon), places::drive_icon(&d), 28., (!windows_file_explorer_theme).then_some(p.text_secondary)))
+                            .child(tiled(
+                                home_icon(pack_icon(cx, places::drive_icon_names(d.kind), 28.).or(shell_icon), places::drive_icon(&d), if card_look { 22. } else { 28. }, (!windows_file_explorer_theme).then_some(if card_look { bar_color } else { p.text_secondary })),
+                                bar_color,
+                            ))
                             .child(
                                 // (min_w_0 and the ellipsis: a long network drive name (a share name with its server) pushed
                                 // the bar and the usage button out of the card)
@@ -9188,7 +9211,7 @@ impl FolderView {
                                     })
                                     .child(
                                         div()
-                                            .h(px(6.))
+                                            .h(px(if card_look { 8. } else { 6. }))
                                             .w_full()
                                             .rounded_full()
                                             .bg(p.pressed)
@@ -9227,6 +9250,12 @@ impl FolderView {
                                     .child(Icon::new(L::ChartPie).size(px(16.)).text_color(p.text_secondary)),
                             ),
                     )
+                    // (a drive that is nearly full says so in words too, not by the bar's colour alone)
+                    .when(low_space, |c| {
+                        c.child(h_flex().child(
+                            div().px_2().py(px(2.)).rounded_full().bg(p.danger.opacity(0.12)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.danger).child(format!("{}% · {}", (frac * 100.).round() as u32, t!("Yer azalıyor"))),
+                        ))
+                    })
                     .when(picked(&root), |d| d.bg(p.selection).border_color(p.accent))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| this.home_tile_click(root.clone(), ev, cx)))
                     .on_mouse_down(

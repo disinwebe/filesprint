@@ -3226,4 +3226,5 @@ pub const EN: &[(&str, &str)] = &[
     ("Ayrıca Dock, Başlat ve masaüstü", "Plus the Dock, Start and desktop"),
     ("Explorer hiç başlamaz", "Explorer doesn't start"),
     ("Anahtarlar bir moda uymuyor", "The switches match no mode"),
+    ("Yer azalıyor", "Running low on space"),
 ];
