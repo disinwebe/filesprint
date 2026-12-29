@@ -1,0 +1,122 @@
+    Updating crates.io index
+   Compiling rf-shellguard v1.2.2 (D:\a\filesprint\filesprint\crates\rf-shellguard)
+   Compiling rf-elevate v1.2.2 (D:\a\filesprint\filesprint\crates\rf-elevate)
+   Compiling rf-glass v1.2.2 (D:\a\filesprint\filesprint\crates\rf-glass)
+   Compiling rf-dialog v1.2.2 (D:\a\filesprint\filesprint\crates\rf-dialog)
+   Compiling rf-jxl v1.2.2 (D:\a\filesprint\filesprint\crates\rf-jxl)
+   Compiling rf-convert v1.2.2 (D:\a\filesprint\filesprint\crates\rf-convert)
+   Compiling rf-core v1.2.2 (D:\a\filesprint\filesprint\crates\rf-core)
+   Compiling rf-app v1.2.2 (D:\a\filesprint\filesprint\crates\rf-app)
+   Compiling velopack v1.2.161 (D:\a\filesprint\filesprint\vendor\velopack)
+warning: value assigned to `scan` is never read
+   --> crates\rf-core\src\dcjpeg.rs:222:20
+    |
+222 |     let mut scan = [0u8; 4];
+    |                    ^^^^^^^^ this value is reassigned later and never used
+...
+304 |                 scan = [tail[0], tail[1], tail[2] >> 4, tail[2] & 15];
+    |                 ----------------------------------------------------- `scan` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling rf-win v1.2.2 (D:\a\filesprint\filesprint\crates\rf-win)
+   Compiling rf-nearby v1.2.2 (D:\a\filesprint\filesprint\crates\rf-nearby)
+warning: use of deprecated function `rustls::crypto::ring::default_provider`: no support for post-quantum algorithms
+  --> crates\rf-nearby\src\tls.rs:19:36
+   |
+19 |     Arc::new(rustls::crypto::ring::default_provider())
+   |                                    ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(deprecated)]` on by default
+
+warning: variable does not need to be mutable
+   --> crates\rf-win\src\look\decode.rs:560:13
+    |
+560 |     let mut side = |bits: &mut dyn FnMut(usize) -> Option<u32>| -> Option<u32> {
+    |         ----^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `info` is never read
+   --> crates\rf-win\src\convert_video.rs:589:5
+    |
+586 | struct Frames {
+    |        ------ field in this struct
+...
+589 |     info: VideoInfo,
+    |     ^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rf-nearby` (lib) generated 1 warning
+   Compiling rf-archive v1.2.2 (D:\a\filesprint\filesprint\crates\rf-archive)
+warning: unused import: `File`
+  --> crates\rf-archive\src\edit.rs:19:21
+   |
+19 | use std::fs::{self, File};
+   |                     ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rf-core` (lib) generated 1 warning
+warning: linker stdout: symbols.o : warning LNK4104: export of symbol 'DllCanUnloadNow' should be PRIVATE␍
+         symbols.o : warning LNK4104: export of symbol 'DllGetClassObject' should be PRIVATE
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `rf-dialog` (lib) generated 1 warning
+   Compiling rf-player v1.2.2 (D:\a\filesprint\filesprint\crates\rf-player)
+warning: `rf-archive` (lib) generated 1 warning (run `cargo fix --lib -p rf-archive` to apply 1 suggestion)
+   Compiling rustdecoder v1.2.2 (D:\a\filesprint\filesprint\crates\rustdecoder)
+warning: unused import: `OsString`
+ --> crates\rf-app\src\quick_commands.rs:3:23
+  |
+3 | use std::ffi::{OsStr, OsString};
+  |                       ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling rf-launcher v1.2.2 (D:\a\filesprint\filesprint\crates\rf-launcher)
+warning: variable does not need to be mutable
+  --> crates\rf-app\src\run_mode.rs:70:13
+   |
+70 |     let mut set = |slot: &mut Option<bool>, current: bool, want: bool| {
+   |         ----^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `more_is_empty` is never used
+    --> crates\rf-app\src\ctx_menu.rs:3120:8
+     |
+3120 | pub fn more_is_empty(st: &crate::settings::Settings) -> bool {
+     |        ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `page_title` is never used
+  --> crates\rf-app\src\settings_view.rs:75:4
+   |
+75 | fn page_title(page: Page, name: &str) -> String {
+   |    ^^^^^^^^^^
+
+warning: function `page_from_arg` is never used
+   --> crates\rf-app\src\settings_view.rs:496:8
+    |
+496 | pub fn page_from_arg(name: &str) -> Page {
+    |        ^^^^^^^^^^^^^
+
+warning: function `cleartype_popup_fill` is never used
+   --> crates\rf-app\src\theme.rs:334:8
+    |
+334 | pub fn cleartype_popup_fill(p: &Palette) -> Option<Hsla> {
+    |        ^^^^^^^^^^^^^^^^^^^^
+
+warning: `rf-win` (lib) generated 2 warnings (run `cargo fix --lib -p rf-win` to apply 1 suggestion)
+warning: `rf-app` (lib) generated 6 warnings (run `cargo fix --lib -p rf-app` to apply 2 suggestions)
+    Finished `release` profile [optimized] target(s) in 13m 35s
+   Compiling rf-single v1.2.2 (D:\a\filesprint\filesprint\crates\rf-single)
+    Finished `release` profile [optimized] target(s) in 6.21s
