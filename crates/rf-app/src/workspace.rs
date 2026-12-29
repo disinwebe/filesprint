@@ -3993,7 +3993,10 @@ impl Workspace {
         let tab_w = ((strip - 4.) / n - 4.).clamp(TAB_MIN_W, TAB_MAX_W);
         // Settings > Appearance > "Tabs as wide as their names" (issue 119): each tab its measured name plus its icon and buttons, within
         // the same limits; the buttons are in that width, so they always show
-        let fit_names = cx.global::<crate::settings::Settings>().tabs_fit_names;
+        // FileSprint: the card look's tabs: the tab in front is a raised pill, the others are flat with a thin line between them, each
+        // as wide as its name, and their close button shows only under the pointer
+        let pill_tabs = cx.global::<crate::settings::Settings>().card_look && !self.tab_lens;
+        let fit_names = cx.global::<crate::settings::Settings>().tabs_fit_names || pill_tabs;
         // Settings > Appearance > "Terminal button on tabs" (issue 119: off, nothing is in the way of a click on a narrow tab)
         let tab_terminal = cx.global::<crate::settings::Settings>().tab_terminal_button;
         // Settings > Appearance > "The folder's path on tabs" (issue 162: "show whatever number of characters it can on the tab")
@@ -4124,6 +4127,7 @@ impl Workspace {
                         ))
                     })
                     .when(!active, |d| d.text_color(p.text_secondary).hover(|s| s.bg(p.hover)))
+                    .when(pill_tabs && active, |d| d.shadow_sm().border_1().border_color(p.border).font_weight(FontWeight::MEDIUM))
                     // FileSprint: the tab's own colour, as a tint (stronger on the tab in front)
                     .when_some(tab_color, |d, c| d.bg(c.opacity(if active { 0.30 } else { 0.16 })))
                     .child(match shell_tab_icon {
@@ -4213,7 +4217,7 @@ impl Workspace {
                             .justify_center()
                             .rounded(theme::RADIUS_SM)
                             // like Files: every tab shows its close button while there is room
-                            .when(!roomy && !active, |d| d.invisible())
+                            .when((!roomy || pill_tabs) && !active, |d| d.invisible())
                             .group_hover("tab", |s| s.visible())
                             .hover(|s| s.bg(p.pressed))
                             .child(Icon::new(L::X).size(px(12.)))
@@ -4304,6 +4308,10 @@ impl Workspace {
             } else {
                 tabs.child(item)
             };
+            // (the thin line between two tabs that are both in the back; none beside the pill, whose own edge is the line)
+            if pill_tabs && !active && i + 1 < self.tabs.len() && i + 1 != self.active {
+                tabs = tabs.child(div().flex_shrink_0().h_full().flex().items_center().child(div().w(px(1.)).h(px(16.)).bg(p.border)));
+            }
         }
         self.tab_lens_claimed = tab_claimed;
         // over glass the "+" sits in a round lens (a constant key: it never slides)
@@ -7096,6 +7104,7 @@ impl Workspace {
         let space_numbers = cx.global::<crate::settings::Settings>().sidebar_drive_space;
         let free_numbers = cx.global::<crate::settings::Settings>().sidebar_drive_free;
         let bars = cx.global::<crate::settings::Settings>().sidebar_drive_bars;
+        let card_bars = cx.global::<crate::settings::Settings>().card_look;
         for (i, d) in drives.into_iter().enumerate() {
             let loc = Location::Path(d.root.clone());
             let active = cur == loc;
@@ -7104,11 +7113,11 @@ impl Workspace {
             let bar = (d.total > 0 && (bars || space_numbers)).then(|| {
                 let line = div()
                     .mt(px(5.))
-                    .h(px(2.))
+                    .h(px(if card_bars { 4. } else { 2. }))
                     .w_full()
                     .rounded_full()
                     .bg(p.pressed)
-                    .child(div().h_full().rounded_full().bg(if frac > 0.9 { p.danger } else { p.accent }).w(relative(frac)));
+                    .child(div().h_full().rounded_full().bg(if !card_bars { if frac > 0.9 { p.danger } else { p.accent } } else if frac > 0.95 { p.danger } else if frac >= 0.85 { gpui_kit::rgb(0xD97706).into() } else { p.accent }).w(relative(frac)));
                 if !space_numbers {
                     return line.into_any_element();
                 }
